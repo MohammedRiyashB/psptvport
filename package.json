@@ -1,0 +1,17 @@
+{
+  "packageType": "app",
+  "appName": "PSP TV Port",
+  "version": "0.2.0",
+  "description": "Experimental PSP library and local Wi-Fi controller bridge for Samsung Tizen TV. PPSSPP runtime is being ported separately.",
+  "appPath": "index.html",
+  "keys": [
+    "MediaPlay",
+    "MediaPause",
+    "MediaStop",
+    "MediaRewind",
+    "MediaFastForward",
+    "MediaTrackPrevious",
+    "MediaTrackNext"
+  ],
+  "serviceFile": "tizen-service.js"
+}
