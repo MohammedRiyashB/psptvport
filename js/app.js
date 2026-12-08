@@ -12,6 +12,8 @@
   var bridgeSocket = null;
   var gameRunning = false;
   var lastPadState = "";
+  var bridgeRetryTimer = null;
+  var bridgeReady = false;
 
   var scanBtn = document.getElementById("scanBtn");
   var refreshBtn = document.getElementById("refreshBtn");
@@ -99,12 +101,27 @@
           ? "http://" + address + ":" + info.port + "/controller"
           : "No hotspot IP found";
         phonePin.textContent = info.pin || "Unavailable";
+        bridgeReady = true;
+        if (bridgeRetryTimer) {
+          window.clearTimeout(bridgeRetryTimer);
+          bridgeRetryTimer = null;
+        }
         connectControllerBridge(info);
+        // TizenBrew starts module services asynchronously. Once the bridge appears,
+        // retry the USB scan that may have run before the service was ready.
+        scanUSB();
       })
       .catch(function () {
-        phoneUrl.textContent = "TizenBrew service not running";
+        bridgeReady = false;
+        phoneUrl.textContent = "Starting TV service…";
         phonePin.textContent = "------";
-        setStatus("Open this project from TizenBrew to start its TV service", "warning");
+        setStatus("Waiting for TizenBrew TV service…", "warning");
+        if (!bridgeRetryTimer) {
+          bridgeRetryTimer = window.setTimeout(function () {
+            bridgeRetryTimer = null;
+            connectBridge();
+          }, 2500);
+        }
       });
   }
 
