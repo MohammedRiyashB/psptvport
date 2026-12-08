@@ -12,6 +12,36 @@ mkdir -p "$WORK" "$PREFIX"
 git clone --depth 1 --branch wasm --recurse-submodules https://github.com/root-hunter/ppsspp-wasm.git "$WORK/source"
 cd "$WORK/source"
 
+# Patch the community browser HTTP adapter for a true single-runtime-thread build.
+# Without pthreads every BrowserRequest lifecycle method already runs on the UI thread.
+python3 - <<'PY'
+from pathlib import Path
+p = Path("Common/Net/HTTPRequest.cpp")
+text = p.read_text()
+text = text.replace("#include <emscripten/threading.h>\n", "")
+start = """\t\t// The WLAN worker never yields to a JS event loop. Own XHRs on the
+\t\t// browser thread so responses arrive during threaded gameplay too.
+\t\tif (!emscripten_is_main_runtime_thread()) {
+\t\t\temscripten_sync_run_in_main_runtime_thread(EM_FUNC_SIG_VI, StartOnMain, this);
+\t\t\treturn;
+\t\t}
+"""
+join = """\t\tif (!emscripten_is_main_runtime_thread()) {
+\t\t\temscripten_sync_run_in_main_runtime_thread(EM_FUNC_SIG_VI, JoinOnMain, this);
+\t\t\treturn;
+\t\t}
+"""
+helpers = """\tstatic void StartOnMain(BrowserRequest *request) { request->Start(); }
+\tstatic void JoinOnMain(BrowserRequest *request) { request->Join(); }
+"""
+for label, old in (("Start trampoline", start), ("Join trampoline", join), ("thread callbacks", helpers)):
+    if old not in text:
+        raise SystemExit("Cannot apply single-thread patch: missing " + label)
+    text = text.replace(old, "", 1)
+p.write_text(text)
+PY
+
+
 python3 - <<'PY'
 from pathlib import Path
 p = Path("CMakeLists.txt")
