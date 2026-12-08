@@ -1,0 +1,11 @@
+# Signing material must never be committed
+*.p12
+*.pfx
+*.pem
+*.key
+*.pwd
+profiles.xml
+
+# Build output and temporary upstream source
+dist/
+.work/
