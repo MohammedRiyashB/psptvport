@@ -121,7 +121,7 @@ jobs:
 
           CA_CERT="$RUNNER_TEMP/tizen-agent-skills/tizen-sdk-skills/common/assets/samsung-tv-ca/vd_tizen_dev_public2.crt"
           test -s "$CA_CERT"
-          printf '%s\\n' '<?xml version="1.0" encoding="UTF-8" standalone="no"?>' '<profiles version="3.1"></profiles>' > "$PROFILES_XML"
+          printf '%s\n' '<?xml version="1.0" encoding="UTF-8" standalone="no"?>' '<profiles version="3.1"></profiles>' > "$PROFILES_XML"
 
           "$TIZEN_ROOT/tools/tizen-core/tz" security-profiles add \\
             -n RiyashTV \\
