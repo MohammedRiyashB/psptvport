@@ -1,0 +1,65 @@
+name: Check PSP TV Port TizenBrew module
+
+on:
+  push:
+    branches: [ppsspp-tizen-wifi-controller]
+    paths:
+      - "tizen-service.js"
+      - "js/app.js"
+      - "package.json"
+      - ".github/workflows/check-module.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  module-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check JavaScript syntax and module metadata
+        run: |
+          node --check tizen-service.js
+          node --check js/app.js
+          node -e "JSON.parse(require('fs').readFileSync('package.json', 'utf8'))"
+      - name: Verify service starts inside a TizenBrew-like VM sandbox
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const vm = require('vm');
+          const fakeServer = {
+            on() {},
+            listen(port, host, callback) { if (callback) callback(); }
+          };
+          const fakeHttp = { createServer() { return fakeServer; } };
+          class FakeWebSocket {}
+          FakeWebSocket.OPEN = 1;
+          FakeWebSocket.Server = class {
+            on() {}
+          };
+          const sandbox = {
+            Buffer,
+            console,
+            process,
+            tizen: {},
+            require(name) {
+              if (name === 'http') return fakeHttp;
+              if (name === 'os') return {
+                networkInterfaces() {
+                  return { wlan0: [{ family: 'IPv4', internal: false, address: '192.168.0.10' }] };
+                }
+              };
+              if (name === 'url') return require('url');
+              if (name === 'ws-new' || name === 'ws-old') return FakeWebSocket;
+              throw new Error('Unexpected module: ' + name);
+            }
+          };
+          vm.runInNewContext(fs.readFileSync('tizen-service.js', 'utf8'), sandbox, { timeout: 5000 });
+          console.log('PASS: TizenBrew service starts without Node global alias.');
+          NODE
