@@ -1,4 +1,4 @@
-name: Build and publish PSP TV Port WGT
+name: Build and sign PSP TV Port WGT
 
 on:
   workflow_dispatch:
@@ -35,9 +35,7 @@ jobs:
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           root = ET.parse("config.xml").getroot()
-          ns = {"t": "http://www.w3.org/ns/widgets"}
           assert root.attrib.get("version") == "0.2.5", "Unexpected app version"
-          ET.parse("config.xml")
           print("config.xml: valid XML; version 0.2.5")
           PY
           node --check js/app.js
@@ -53,18 +51,96 @@ jobs:
           grep -q 'module.exports.onStop' tizen-service.js
           echo "Required project files and JavaScript syntax are valid."
 
-      - name: Create WGT archive
+      - name: Install Tizen SDK command-line tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/Samsung/tizen-agent-skills.git "$RUNNER_TEMP/tizen-agent-skills"
+          bash "$RUNNER_TEMP/tizen-agent-skills/tizen-sdk-skills/common/scripts/tizen-sdk-install/tizen-sdk-install.sh" --path "$RUNNER_TEMP/tizen-sdk"
+          test -x "$RUNNER_TEMP/tizen-sdk/tools/tizen-core/tz"
+          "$RUNNER_TEMP/tizen-sdk/tools/tizen-core/tz" --version
+          echo "TIZEN_ROOT=$RUNNER_TEMP/tizen-sdk" >> "$GITHUB_ENV"
+
+      - name: Validate existing Samsung certificates and create signing profile
+        shell: bash
+        env:
+          AUTHOR_P12_BASE64: ${{ secrets.AUTHOR_P12_BASE64 }}
+          DISTRIBUTOR_P12_BASE64: ${{ secrets.DISTRIBUTOR_P12_BASE64 }}
+          AUTHOR_P12_PASSWORD: ${{ secrets.AUTHOR_P12_PASSWORD }}
+          DISTRIBUTOR_P12_PASSWORD: ${{ secrets.DISTRIBUTOR_P12_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for key in AUTHOR_P12_BASE64 DISTRIBUTOR_P12_BASE64 AUTHOR_P12_PASSWORD DISTRIBUTOR_P12_PASSWORD; do
+            if [ -z "${!key:-}" ]; then
+              echo "::error::Missing GitHub Actions secret: $key"
+              exit 1
+            fi
+          done
+
+          CERT_DIR="$RUNNER_TEMP/riyash-tv-certs"
+          DATA_DIR="$RUNNER_TEMP/tizen-signing-data"
+          PROFILE_DIR="$DATA_DIR/keystore/samsung/RiyashTV"
+          mkdir -p "$PROFILE_DIR" "$DATA_DIR/profile"
+          printf '%s' "$AUTHOR_P12_BASE64" | tr -d '[:space:]' | base64 --decode > "$PROFILE_DIR/author.p12"
+          printf '%s' "$DISTRIBUTOR_P12_BASE64" | tr -d '[:space:]' | base64 --decode > "$PROFILE_DIR/distributor.p12"
+          chmod 600 "$PROFILE_DIR/author.p12" "$PROFILE_DIR/distributor.p12"
+
+          verify_p12() {
+            local file="$1"
+            local password_env="$2"
+            if openssl pkcs12 -in "$file" -noout -passin "env:$password_env" >/dev/null 2>&1; then
+              return 0
+            fi
+            openssl pkcs12 -legacy -in "$file" -noout -passin "env:$password_env" >/dev/null 2>&1
+          }
+
+          verify_p12 "$PROFILE_DIR/author.p12" AUTHOR_P12_PASSWORD || {
+            echo "::error::Author certificate/password check failed."
+            exit 1
+          }
+          verify_p12 "$PROFILE_DIR/distributor.p12" DISTRIBUTOR_P12_PASSWORD || {
+            echo "::error::Distributor certificate/password check failed."
+            exit 1
+          }
+
+          CA_CERT="$RUNNER_TEMP/tizen-agent-skills/tizen-sdk-skills/common/assets/samsung-tv-ca/vd_tizen_dev_public2.crt"
+          test -s "$CA_CERT"
+          PROFILES_XML="$DATA_DIR/profile/profiles.xml"
+          printf '%s\n' '<?xml version="1.0" encoding="UTF-8" standalone="no"?>' '<profiles version="3.1"></profiles>' > "$PROFILES_XML"
+
+          "$TIZEN_ROOT/tools/tizen-core/tz" security-profiles add \
+            -n RiyashTV \
+            -a "$PROFILE_DIR/author.p12" -p "$AUTHOR_P12_PASSWORD" \
+            -d "$PROFILE_DIR/distributor.p12" -P "$DISTRIBUTOR_P12_PASSWORD" \
+            -C "$CA_CERT" -x "$PROFILES_XML" -A
+
+          test -s "$PROFILES_XML"
+          echo "Signing profile RiyashTV created from the existing certificates."
+          echo "TIZEN_PROFILES_XML=$PROFILES_XML" >> "$GITHUB_ENV"
+
+      - name: Package and sign WGT
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p dist
-          zip -r dist/PSP-TV-Port-0.2.5-UNSIGNED.wgt config.xml index.html css js tizen-service.js
-          unzip -t dist/PSP-TV-Port-0.2.5-UNSIGNED.wgt
+          zip -r "$RUNNER_TEMP/PSP-TV-Port-0.2.5-UNSIGNED.wgt" config.xml index.html css js tizen-service.js
+          unzip -t "$RUNNER_TEMP/PSP-TV-Port-0.2.5-UNSIGNED.wgt"
 
-      - name: Upload workflow artifact
+          "$TIZEN_ROOT/tools/tizen-core/tz" pack \
+            -t wgt -s RiyashTV -p "$TIZEN_PROFILES_XML" \
+            -b "$RUNNER_TEMP/PSP-TV-Port-0.2.5-UNSIGNED.wgt" \
+            -o "dist/PSP-TV-Port-0.2.5-SIGNED.wgt"
+
+          test -s "dist/PSP-TV-Port-0.2.5-SIGNED.wgt"
+          unzip -t "dist/PSP-TV-Port-0.2.5-SIGNED.wgt"
+          unzip -Z1 "dist/PSP-TV-Port-0.2.5-SIGNED.wgt" | grep -Fxq 'META-INF/author-signature.xml'
+          unzip -Z1 "dist/PSP-TV-Port-0.2.5-SIGNED.wgt" | grep -Fxq 'META-INF/signature1.xml'
+          echo "Signed WGT archive and both Tizen signature files verified."
+
+      - name: Upload signed WGT
         uses: actions/upload-artifact@v4
         with:
-          name: PSP-TV-Port-0.2.5-UNSIGNED
-          path: dist/PSP-TV-Port-0.2.5-UNSIGNED.wgt
+          name: PSP-TV-Port-0.2.5-SIGNED
+          path: dist/PSP-TV-Port-0.2.5-SIGNED.wgt
           if-no-files-found: error
           retention-days: 14
