@@ -9,6 +9,8 @@ on:
       - 'index.html'
       - 'css/**'
       - 'js/**'
+      - 'tizen-service.js'
+      - 'package.json'
       - '.github/workflows/build-tizen.yml'
 
 permissions:
@@ -29,16 +31,21 @@ jobs:
           test -f index.html
           test -f css/app.css
           test -f js/app.js
+          test -f tizen-service.js
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           root = ET.parse("config.xml").getroot()
           ns = {"t": "http://www.w3.org/ns/widgets"}
-          assert root.attrib.get("version") == "0.1.1", "Unexpected app version"
+          assert root.attrib.get("version") == "0.2.5", "Unexpected app version"
           ET.parse("config.xml")
-          print("config.xml: valid XML; version 0.1.1")
+          print("config.xml: valid XML; version 0.2.5")
           PY
           node --check js/app.js
+          node --check tizen-service.js
+          node --check js/service-diagnostics.js
           grep -q 'filesystem.read' config.xml
+          grep -q 'externalstorage' config.xml
+          grep -q '<tizen:service' config.xml
           echo "Required project files and JavaScript syntax are valid."
 
       - name: Create WGT archive
@@ -46,14 +53,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          zip -r dist/PSP-TV-Port-0.1.1-UNSIGNED.wgt config.xml index.html css js
+          zip -r dist/PSP-TV-Port-0.2.5-UNSIGNED.wgt config.xml index.html css js tizen-service.js
           unzip -t dist/PSP-TV-Port-0.1.1-UNSIGNED.wgt
 
       - name: Publish GitHub release for TizenBrew Installer
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.1
-          name: PSP TV Port v0.1.1 (unsigned test package)
+          tag_name: v0.2.5
+          name: PSP TV Port v0.2.5 (unsigned standalone package)
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
           files: dist/PSP-TV-Port-0.1.1-UNSIGNED.wgt
@@ -63,7 +70,7 @@ jobs:
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PSP-TV-Port-0.1.1-UNSIGNED
-          path: dist/PSP-TV-Port-0.1.1-UNSIGNED.wgt
+          name: PSP-TV-Port-0.2.5-UNSIGNED
+          path: dist/PSP-TV-Port-0.2.5-UNSIGNED.wgt
           if-no-files-found: error
           retention-days: 14
