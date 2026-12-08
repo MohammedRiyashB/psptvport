@@ -15,7 +15,7 @@ The install action downloads the project's fixed release assets, verifies SHA-25
 
 ## Architecture
 
-- `server.js` — local Node/Express host, bounded LAN discovery, SDB connection, release lookup, package verification and install orchestration.
+- `server.js` — local Node/Express host, bounded LAN discovery, direct SDB protocol client, release lookup, package verification and install orchestration.
 - `ui/index.html` — single-screen installer surface.
 - `ui/style.css` — responsive navy/cyan visual system with large focusable controls.
 - `ui/app.js` — UI state rendering and installation progress polling.
@@ -25,19 +25,19 @@ The server binds to `127.0.0.1` and serves a distinct URL: `http://127.0.0.1:879
 
 ## Termux
 
-Requirements: Node.js 18.17+ and a **working Android/Termux-compatible Samsung SDB executable**.
+Requirements: Node.js 18.17+ and network access to the TV. The installer uses the pure-JavaScript `adbhost` SDB protocol transport (the same direct-host transport pattern used by TizenBrew Installer), so a separate `sdb` executable is not required.
 
 ```sh
 cd ~/psptvport/installer
 npm install
-SDB_PATH="$PREFIX/bin/sdb" npm start
+npm start
 ```
 
-If the real executable is elsewhere, use its absolute path in `SDB_PATH`. Open `http://127.0.0.1:8795/psp-installer` in the phone browser.
+Open `http://127.0.0.1:8795/psp-installer` in the phone browser.
 
 The TV and phone must be on the same Wi-Fi. On the TV, enable Developer Mode, enter the phone's LAN IP as the Host PC IP, and restart the TV. Accept the TV authorization prompt if shown.
 
-**Important:** the earlier `rds-sdb-bin` path under `tests/fixtures` is a test fixture, not proof of a usable SDB CLI. A genuine ARM64 Android/Termux SDB executable is still required. If it is missing, the installer reports that clearly rather than claiming the TV is connected.
+The installer speaks the SDB transport directly over TCP port 26101 through `adbhost`; it does not call an external shell binary. The actual handshake, DUID command, file push and TV install command still need validation against your physical TV.
 
 ## Signing and publishing
 
