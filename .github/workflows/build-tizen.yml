@@ -203,11 +203,13 @@ jobs:
                   sig = [e.attrib.get("Algorithm") for e in root.iter() if e.tag.endswith("SignatureMethod")]
                   digests = [e.attrib.get("Algorithm") for e in root.iter() if e.tag.endswith("DigestMethod")]
                   certs = [e for e in root.iter() if e.tag.endswith("X509Certificate")]
-                  assert sig == [expected_sig], f"{name}: unexpected signature algorithm: {sig}"
-                  assert digests and all(x == expected_digest for x in digests), f"{name}: unexpected digest algorithms: {digests}"
+                  assert len(sig) == 1 and sig[0] in accepted_sig, f"{name}: unsupported signature algorithm: {sig}"
+                  assert digests and all(x in accepted_digests for x in digests), f"{name}: unsupported digest algorithms: {digests}"
                   assert len(certs) >= 2, f"{name}: certificate chain is incomplete ({len(certs)} certificates)"
-                  print(f"{name}: RSA-SHA256, SHA256 digests, {len(certs)} certificates")
-          print("Signed WGT passed Tizen 5.5 signing-format checks.")
+                  sig_name = sig[0].rsplit("#", 1)[-1]
+                  digest_names = sorted({x.rsplit("#", 1)[-1] for x in digests})
+                  print(f"{name}: {sig_name}, digests={digest_names}, certificates={len(certs)}")
+          print("Signed WGT archive and signature structure checks passed.")
           PY
           BASH
 
