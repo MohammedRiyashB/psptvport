@@ -13,6 +13,7 @@
   var controllerPollBusy = false;
   var controllerSequence = 0;
   var controllerToken = "";
+  var directScanStarted = false;
   var gameRunning = false;
   var lastPadState = "";
   var bridgeRetryTimer = null;
@@ -119,7 +120,13 @@
         bridgeReady = false;
         phoneUrl.textContent = "Starting TV service…";
         phonePin.textContent = "------";
-        setStatus("Waiting for TizenBrew TV service…", "warning");
+        setStatus("Waiting for TV service…", "warning");
+        // Standalone WGT has its own filesystem privilege. It can scan USB
+        // directly while the companion HTTP service is still starting.
+        if (!directScanStarted && fileSystem()) {
+          directScanStarted = true;
+          scanUSBDirect();
+        }
         if (!bridgeRetryTimer) {
           bridgeRetryTimer = window.setTimeout(function () {
             bridgeRetryTimer = null;
@@ -181,7 +188,7 @@
       window.PSPTVRuntime.loadGame(
         game.id,
         game.name,
-        BRIDGE + "/api/game/" + encodeURIComponent(game.id)
+        BRIDGE + "/api/game/" + encodeURIComponent(game.id) + "?token=" + encodeURIComponent(controllerToken)
       );
       return;
     }
@@ -344,12 +351,12 @@
     showEmpty("Scanning USB storage", "Looking for PSP ISO, CSO and PBP files.");
     setStatus("Scanning connected USB storage…", "");
 
-    if (!window.fetch) {
+    if (!window.fetch || !bridgeReady || !controllerToken) {
       scanUSBDirect();
       return;
     }
 
-    window.fetch(BRIDGE + "/api/games", { cache: "no-store" })
+    window.fetch(BRIDGE + "/api/games?token=" + encodeURIComponent(controllerToken), { cache: "no-store" })
       .then(function (response) {
         return response.json().then(function (result) {
           if (!response.ok) {
@@ -528,7 +535,6 @@
     window.setTimeout(function () {
       scanBtn.focus();
       connectBridge();
-      scanUSB();
       window.setInterval(pollUSBGamepad, 40);
     }, 250);
   });
