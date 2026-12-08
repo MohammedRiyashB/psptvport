@@ -39,6 +39,14 @@ const sandbox = {
   require
 };
 const source = fs.readFileSync("tizen-service.js", "utf8");
+assert.match(source, /module\\.exports\\.onStart/);
+assert.match(source, /module\\.exports\\.onStop/);
+const appSource = fs.readFileSync("js/app.js", "utf8");
+assert.match(appSource, /launchAppControl/);
+assert.match(appSource, /psptvprt01\\.PSPTVService/);
+const configSource = fs.readFileSync("config.xml", "utf8");
+assert.match(configSource, /application\\.launch/);
+assert.match(configSource, /web\\.service/);
 vm.runInNewContext(source, sandbox, { timeout: 5000 });
 const server = sandbox.module.exports;
 assert.ok(server && typeof server.close === "function", "service must export its HTTP server in CI");
