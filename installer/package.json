@@ -9,9 +9,12 @@
     "check": "node --check server.js && node --check ui/app.js",
     "test": "node --test"
   },
-  "engines": { "node": ">=18.17" },
+  "engines": {
+    "node": ">=18.17"
+  },
   "dependencies": {
     "adm-zip": "^0.5.16",
-    "express": "^4.21.2"
+    "express": "^4.21.2",
+    "adbhost": "^0.0.2"
   }
 }
