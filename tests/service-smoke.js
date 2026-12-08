@@ -39,14 +39,14 @@ const sandbox = {
   require
 };
 const source = fs.readFileSync("tizen-service.js", "utf8");
-assert.match(source, /module\\.exports\\.onStart/);
-assert.match(source, /module\\.exports\\.onStop/);
+assert.ok(source.includes("module.exports.onStart"), "Tizen service must export onStart");
+assert.ok(source.includes("module.exports.onStop"), "Tizen service must export onStop");
 const appSource = fs.readFileSync("js/app.js", "utf8");
-assert.match(appSource, /launchAppControl/);
-assert.match(appSource, /psptvprt01\\.PSPTVService/);
+assert.ok(appSource.includes("launchAppControl"), "TV app must launch the service");
+assert.ok(appSource.includes("psptvprt01.PSPTVService"), "TV app must target the declared service ID");
 const configSource = fs.readFileSync("config.xml", "utf8");
-assert.match(configSource, /application\\.launch/);
-assert.match(configSource, /web\\.service/);
+assert.ok(configSource.includes("application.launch"), "config must grant application.launch");
+assert.ok(configSource.includes("web.service"), "config must declare web.service");
 vm.runInNewContext(source, sandbox, { timeout: 5000 });
 const server = sandbox.module.exports;
 assert.ok(server && typeof server.close === "function", "service must export its HTTP server in CI");
