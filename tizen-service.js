@@ -282,7 +282,7 @@
     "(function(){var paired=false,pin='',pressed={},status=document.getElementById('status');",
     "function setStatus(value){status.textContent=value;}",
     "function request(path){return fetch(path,{cache:'no-store'}).then(function(r){return r.json().then(function(data){if(!r.ok)throw new Error(data.error||'Request failed');return data;});});}",
-    "function connect(){pin=document.getElementById('pin').value.trim();if(!/^\\\\d{6}$/.test(pin)){setStatus('Enter the 6-digit PIN');return;}",
+    "function connect(){pin=document.getElementById('pin').value.trim();if(!/^\\d{6}$/.test(pin)){setStatus('Enter the 6-digit PIN');return;}",
     "request('/api/pair?pin='+encodeURIComponent(pin)).then(function(){paired=true;setStatus('Connected • Wi-Fi');send();}).catch(function(e){paired=false;setStatus(e.message||'Pairing failed');});}",
     "function send(){if(!paired)return;var value=encodeURIComponent(JSON.stringify(pressed));request('/api/input?pin='+encodeURIComponent(pin)+'&buttons='+value).catch(function(){paired=false;setStatus('Connection lost');});}",
     "document.getElementById('connect').addEventListener('click',connect);",
