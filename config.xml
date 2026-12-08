@@ -1,9 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="https://github.com/MohammedRiyashB/psptvport" version="0.1.1" viewmodes="maximized">
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="https://github.com/MohammedRiyashB/psptvport" version="0.2.5" viewmodes="maximized">
   <tizen:application id="psptvprt01.PSPTVPort" package="psptvprt01" required_version="5.0"/>
   <content src="index.html"/>
   <name>PSP TV Port</name>
   <tizen:profile name="tv-samsung"/>
   <tizen:privilege name="http://tizen.org/privilege/filesystem.read"/>
+  <tizen:privilege name="http://tizen.org/privilege/externalstorage"/>
+  <tizen:privilege name="http://tizen.org/privilege/internet"/>
+  <tizen:privilege name="http://developer.samsung.com/privilege/network.public"/>
+  <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
+  <tizen:service id="psptvprt01.PSPTVService">
+    <tizen:content src="tizen-service.js"/>
+    <tizen:name>PSPTVPortService</tizen:name>
+    <tizen:description>Local USB and Wi-Fi controller bridge</tizen:description>
+  </tizen:service>
   <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable"/>
 </widget>
