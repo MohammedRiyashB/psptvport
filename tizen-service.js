@@ -29,7 +29,7 @@
   }
 
   function sendJson(res, status, body) {
-    var data = Buffer.from(JSON.stringify(body), "utf8");
+    var data = new Buffer(JSON.stringify(body), "utf8");
     res.writeHead(status, {
       "Content-Type": "application/json; charset=utf-8",
       "Content-Length": data.length,
@@ -49,9 +49,16 @@
         var family = item.family;
         if ((family === "IPv4" || family === 4) && !item.internal &&
             item.address && item.address.indexOf("127.") !== 0) {
-          addresses.push(item.address);
+          addresses.push({ name: name, address: item.address });
         }
       });
+    });
+    addresses.sort(function (a, b) {
+      function score(item) {
+        var name = String(item.name || "").toLowerCase();
+        return /wlan|wifi|wi-fi|wireless/.test(name) ? 0 : 1;
+      }
+      return score(a) - score(b);
     });
     return addresses;
   }
@@ -209,7 +216,7 @@
       handle.seek(start, "BEGIN");
       var bytes = handle.readData(end - start + 1);
       handle.close();
-      var buffer = Buffer.from(Array.prototype.slice.call(bytes || []));
+      var buffer = new Buffer(Array.prototype.slice.call(bytes || []));
       headers["Content-Length"] = buffer.length;
       res.writeHead(206, headers);
       res.end(buffer);
@@ -289,8 +296,12 @@
 
     if (pathname === "/api/info") {
       var info = { port: PORT, addresses: privateIPv4Addresses(), controllerPath: "/controller", paired: tvSockets.length > 0 };
-      if (parsed.query.role === "tv") info.tvToken = tvToken;
-      else info.pinRequired = true;
+      if (parsed.query.role === "tv") {
+        info.tvToken = tvToken;
+        info.pin = pairingPin;
+      } else {
+        info.pinRequired = true;
+      }
       sendJson(res, 200, info);
       return;
     }
