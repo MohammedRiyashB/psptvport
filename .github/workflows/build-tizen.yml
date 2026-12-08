@@ -98,9 +98,7 @@ jobs:
               openssl pkcs12 -legacy -in "$source" -nodes -passin "env:$password_env" -out "$pem"
             fi
             chmod 600 "$pem"
-            openssl pkcs12 -export -in "$pem" -out "$target" \\
-              -passout "env:$password_env" \\
-              -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1
+            openssl pkcs12 -export -in "$pem" -out "$target" -passout "env:$password_env" -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1
             rm -f "$pem"
             chmod 600 "$target"
             openssl pkcs12 -in "$target" -noout -passin "env:$password_env"
