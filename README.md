@@ -43,7 +43,7 @@ Controller traffic stays on the local hotspot network. Mobile data and Internet 
 
 Put your legally obtained PSP backups on the USB drive. The prototype searches mounted removable storage for `.iso`, `.cso`, and `.pbp` files. The Tizen service exposes game-file byte ranges so a future PPSSPP WebAssembly filesystem adapter does not need to copy an entire multi-gigabyte ISO into browser memory.
 
-USB discovery and range reads are not yet verified on the target TV. The current app can display a game list, but it cannot boot a game until the PPSSPP runtime is integrated.
+USB discovery and range reads are not yet verified on the target TV. Samsung's Tizen Filesystem API requires the `http://tizen.org/privilege/filesystem.read` privilege. The current TizenBrew host manifest does not declare that privilege, and an app module cannot add a host-level Tizen privilege. The local Wi-Fi controller service can run independently, but USB scanning requires a TizenBrew host build that declares the filesystem privilege or another permitted USB-access route. The app also cannot boot a game until the PPSSPP runtime is integrated.
 
 ## PPSSPP build
 
