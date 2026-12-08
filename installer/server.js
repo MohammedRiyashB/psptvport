@@ -74,6 +74,7 @@ app.post('/api/install', async (req, res) => {
     await fs.mkdir(TMP, { recursive: true });
     await fs.writeFile(temp, buffer, { mode: 0o600 });
     const remote = '/home/owner/share/tmp/sdk_tools/psp-tv-port-installer.wgt';
+    await sdb(['-s', serial, 'shell', '0', 'mkdir', '-p', '/home/owner/share/tmp/sdk_tools']);
     await sdb(['-s', serial, 'push', temp, remote], 120000);
     const output = await sdb(['-s', serial, 'shell', '0', 'vd_appinstall', appId, remote], 180000);
     if (!/spend time|success|installed/i.test(output)) {
