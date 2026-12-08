@@ -2,6 +2,14 @@ name: Build and publish PSP TV Port WGT
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'config.xml'
+      - 'index.html'
+      - 'css/**'
+      - 'js/**'
+      - '.github/workflows/build-tizen.yml'
 
 permissions:
   contents: write
