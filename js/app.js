@@ -386,17 +386,21 @@
           usbLabels.length ? "online" : "warning");
       })
       .catch(function (error) {
-        if (!error || !error.serviceResponded) {
+        if (fileSystem()) {
+          // A standalone WGT has its own declared filesystem privileges.
+          // Prefer its direct Filesystem API if the companion service cannot scan.
           scanUSBDirect();
           return;
         }
         scanBtn.disabled = false;
         refreshBtn.disabled = false;
-        usbName.textContent = "TV service connected";
+        usbName.textContent = "USB access unavailable";
         gameCount.textContent = "0";
-        showEmpty("USB scan blocked", error.message || "The TV service could not access USB storage.");
-        setStatus("TV service running • USB access blocked", "warning");
-        showToast(error.message || "USB access is blocked by the Tizen host app permissions.");
+        showEmpty("USB access blocked", error && error.message
+          ? error.message
+          : "This TizenBrew module cannot grant filesystem.read and externalstorage privileges to its host app.");
+        setStatus("USB filesystem permission unavailable", "warning");
+        showToast(error && error.message ? error.message : "Use the standalone signed WGT for USB access.");
       });
   }
 
