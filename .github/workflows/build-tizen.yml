@@ -18,10 +18,17 @@ permissions:
 
 jobs:
   package:
-    runs-on: ubuntu-latest
+    # Use a stable runner compatible with the archived Tizen Studio 5.5 CLI.
+    runs-on: ubuntu-22.04
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+
+      - name: Set up Java for Tizen Studio 5.5
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '11'
 
       - name: Validate project files
         shell: bash
@@ -53,22 +60,39 @@ jobs:
           grep -q 'module.exports.onStop' tizen-service.js
           echo "Required project files and JavaScript syntax are valid."
 
-      - name: Install Tizen SDK and headless signing dependencies
+      - name: Install Tizen Studio 5.5 Web CLI
         shell: bash
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends dbus-x11 gnome-keyring libsecret-tools
+          sudo apt-get install -y --no-install-recommends \
+            ca-certificates curl zip unzip openssl \
+            dbus-x11 gnome-keyring libsecret-tools \
+            libgtk-3-0 libwebkit2gtk-4.0-37
           command -v dbus-run-session
           command -v gnome-keyring-daemon
           command -v secret-tool
-          git clone --depth 1 https://github.com/Samsung/tizen-agent-skills.git "$RUNNER_TEMP/tizen-agent-skills"
-          bash "$RUNNER_TEMP/tizen-agent-skills/tizen-sdk-skills/common/scripts/tizen-sdk-install/tizen-sdk-install.sh" --path "$RUNNER_TEMP/tizen-sdk"
-          test -x "$RUNNER_TEMP/tizen-sdk/tools/tizen-core/tz"
-          "$RUNNER_TEMP/tizen-sdk/tools/tizen-core/tz" --version
-          echo "TIZEN_ROOT=$RUNNER_TEMP/tizen-sdk" >> "$GITHUB_ENV"
+          TIZEN_STUDIO_VERSION="5.5"
+          INSTALLER_NAME="web-cli_Tizen_Studio_${TIZEN_STUDIO_VERSION}_ubuntu-64.bin"
+          INSTALLER_PATH="$RUNNER_TEMP/$INSTALLER_NAME"
+          TIZEN_ROOT="$RUNNER_TEMP/tizen-studio"
+          curl --fail --location --retry 3 \
+            "https://download.tizen.org/sdk/Installer/tizen-studio_${TIZEN_STUDIO_VERSION}/${INSTALLER_NAME}" \
+            --output "$INSTALLER_PATH"
+          chmod +x "$INSTALLER_PATH"
+          printf 'y\n' | "$INSTALLER_PATH" --accept-license --no-java-check "$TIZEN_ROOT"
+          TIZEN_CLI="$TIZEN_ROOT/tools/ide/bin/tizen"
+          test -x "$TIZEN_CLI"
+          "$TIZEN_CLI" version
+          echo "TIZEN_ROOT=$TIZEN_ROOT" >> "$GITHUB_ENV"
+          echo "TIZEN_CLI=$TIZEN_CLI" >> "$GITHUB_ENV"
 
-      - name: Create headless signing session and build signed WGT
+          # Keep the Samsung-issued public distributor CA used by the existing
+          # certificate profile. This does not create or replace any certificate.
+          git clone --depth 1 https://github.com/Samsung/tizen-agent-skills.git "$RUNNER_TEMP/tizen-agent-skills"
+          test -s "$RUNNER_TEMP/tizen-agent-skills/tizen-sdk-skills/common/assets/samsung-tv-ca/vd_tizen_dev_public2.crt"
+
+      - name: Sign WGT with existing Samsung certificates (Tizen Studio 5.5)
         shell: bash
         env:
           AUTHOR_P12_BASE64: ${{ secrets.AUTHOR_P12_BASE64 }}
@@ -84,62 +108,91 @@ jobs:
             fi
           done
 
-          # Tizen stores certificate passwords through Linux Secret Service.
-          # A GitHub runner is headless, so create and unlock a temporary
-          # GNOME keyring on a private D-Bus session for both profile creation
-          # and signing. Keep the entire operation inside this one session.
+          # Tizen stores certificate-password references in Secret Service.
+          # Keep profile creation and signing in the same unlocked D-Bus session.
           dbus-run-session -- bash -euo pipefail <<'BASH'
           set +x
           umask 077
 
           printf '%s' "$AUTHOR_P12_PASSWORD" | gnome-keyring-daemon --unlock --components=secrets --daemonize >/dev/null
-
-          # Prove the Secret Service is usable before asking Tizen to save
-          # certificate-password references into profiles.xml.
           printf '%s' "$AUTHOR_P12_PASSWORD" | secret-tool store --label="Tizen CI keyring check" tizen-ci-check "$GITHUB_RUN_ID" >/dev/null
           KEYRING_CHECK="$(secret-tool lookup tizen-ci-check "$GITHUB_RUN_ID")"
           test "$KEYRING_CHECK" = "$AUTHOR_P12_PASSWORD"
           unset KEYRING_CHECK
           secret-tool clear tizen-ci-check "$GITHUB_RUN_ID" >/dev/null 2>&1 || true
 
+          TIZEN_CLI="$TIZEN_ROOT/tools/ide/bin/tizen"
           DATA_DIR="$RUNNER_TEMP/tizen-sdk-data"
           PROFILE_DIR="$DATA_DIR/keystore/samsung/RiyashTV"
-          PROFILES_XML="$DATA_DIR/profile/profiles.xml"
-          mkdir -p "$PROFILE_DIR" "$DATA_DIR/profile"
+          PROFILES_XML="$DATA_DIR/ide/keystore/profiles.xml"
+          CA_SOURCE="$RUNNER_TEMP/tizen-agent-skills/tizen-sdk-skills/common/assets/samsung-tv-ca/vd_tizen_dev_public2.crt"
+          CA_CERT="$PROFILE_DIR/distributor-ca.cer"
+          mkdir -p "$PROFILE_DIR" "$(dirname "$PROFILES_XML")"
 
           printf '%s' "$AUTHOR_P12_BASE64" | tr -d '[:space:]' | base64 --decode > "$PROFILE_DIR/author.p12"
           printf '%s' "$DISTRIBUTOR_P12_BASE64" | tr -d '[:space:]' | base64 --decode > "$PROFILE_DIR/distributor.p12"
+          cp "$CA_SOURCE" "$CA_CERT"
           chmod 600 "$PROFILE_DIR/author.p12" "$PROFILE_DIR/distributor.p12"
+          chmod 644 "$CA_CERT"
 
-          # Validate both the PKCS#12 MAC and private-key decryption with
-          # the supplied passwords. Do not rewrite/reissue either certificate.
+          # Validate both existing PKCS#12 files and their private-key passwords.
           openssl pkcs12 -in "$PROFILE_DIR/author.p12" -noout -passin env:AUTHOR_P12_PASSWORD
           openssl pkcs12 -in "$PROFILE_DIR/author.p12" -nocerts -nodes -passin env:AUTHOR_P12_PASSWORD >/dev/null 2>&1
           openssl pkcs12 -in "$PROFILE_DIR/distributor.p12" -noout -passin env:DISTRIBUTOR_P12_PASSWORD
           openssl pkcs12 -in "$PROFILE_DIR/distributor.p12" -nocerts -nodes -passin env:DISTRIBUTOR_P12_PASSWORD >/dev/null 2>&1
-          echo "Both existing PKCS#12 files and passwords validated."
+          openssl x509 -in "$CA_CERT" -noout -subject -issuer -dates
+          echo "Existing author/distributor PKCS#12 files and passwords validated."
 
-          CA_CERT="$RUNNER_TEMP/tizen-agent-skills/tizen-sdk-skills/common/assets/samsung-tv-ca/vd_tizen_dev_public2.crt"
-          test -s "$CA_CERT"
-          printf '%s\n' '<?xml version="1.0" encoding="UTF-8" standalone="no"?>' '<profiles version="3.1"></profiles>' > "$PROFILES_XML"
+          # The classic Tizen Studio CLI uses the established Samsung TV WGT
+          # signing path and the distributor CA option (-dc). No certificates
+          # are generated, renewed, rewritten, or replaced.
+          "$TIZEN_CLI" cli-config -g "default.profiles.path=$PROFILES_XML"
+          "$TIZEN_CLI" security-profiles add \
+            -n RiyashTV \
+            -a "$PROFILE_DIR/author.p12" \
+            -p "$AUTHOR_P12_PASSWORD" \
+            -d "$PROFILE_DIR/distributor.p12" \
+            -dp "$DISTRIBUTOR_P12_PASSWORD" \
+            -dc "$CA_CERT"
+          "$TIZEN_CLI" security-profiles list -n RiyashTV
 
-          "$TIZEN_ROOT/tools/tizen-core/tz" security-profiles add -n RiyashTV -a "$PROFILE_DIR/author.p12" -p "$AUTHOR_P12_PASSWORD" -d "$PROFILE_DIR/distributor.p12" -P "$DISTRIBUTOR_P12_PASSWORD" -C "$CA_CERT" -x "$PROFILES_XML" -A
+          UNSIGNED_WGT="$RUNNER_TEMP/PSP-TV-Port-0.2.5-UNSIGNED.wgt"
+          SIGNED_DIR="$RUNNER_TEMP/signed-wgt"
+          mkdir -p "$SIGNED_DIR" dist
+          zip -r "$UNSIGNED_WGT" config.xml index.html css js tizen-service.js
+          unzip -t "$UNSIGNED_WGT"
 
-          test -s "$PROFILES_XML"
-          "$TIZEN_ROOT/tools/tizen-core/tz" security-profiles list -x "$PROFILES_XML"
-          echo "RiyashTV signing profile created in the standard Tizen SDK data directory."
+          # Tizen Studio CLI re-signs the unsigned WGT with the selected profile.
+          "$TIZEN_CLI" package -t wgt -s RiyashTV -o "$SIGNED_DIR" -- "$UNSIGNED_WGT"
+          mapfile -t PACKAGES < <(find "$SIGNED_DIR" -maxdepth 1 -type f -name '*.wgt' -print)
+          test "${#PACKAGES[@]}" -eq 1
+          mv "${PACKAGES[0]}" "dist/PSP-TV-Port-0.2.5-SIGNED.wgt"
 
-          mkdir -p dist
-          zip -r "$RUNNER_TEMP/PSP-TV-Port-0.2.5-UNSIGNED.wgt" config.xml index.html css js tizen-service.js
-          unzip -t "$RUNNER_TEMP/PSP-TV-Port-0.2.5-UNSIGNED.wgt"
+          SIGNED_WGT="dist/PSP-TV-Port-0.2.5-SIGNED.wgt"
+          test -s "$SIGNED_WGT"
+          unzip -t "$SIGNED_WGT"
+          python3 - "$SIGNED_WGT" <<'PY'
+          import sys
+          import zipfile
+          import xml.etree.ElementTree as ET
 
-          "$TIZEN_ROOT/tools/tizen-core/tz" pack -t wgt -s RiyashTV -p "$PROFILES_XML" -b "$RUNNER_TEMP/PSP-TV-Port-0.2.5-UNSIGNED.wgt" -o "dist/PSP-TV-Port-0.2.5-SIGNED.wgt"
-
-          test -s "dist/PSP-TV-Port-0.2.5-SIGNED.wgt"
-          unzip -t "dist/PSP-TV-Port-0.2.5-SIGNED.wgt"
-          unzip -Z1 "dist/PSP-TV-Port-0.2.5-SIGNED.wgt" | grep -Fxq 'author-signature.xml'
-          unzip -Z1 "dist/PSP-TV-Port-0.2.5-SIGNED.wgt" | grep -Fxq 'signature1.xml'
-          echo "Signed WGT archive and both Tizen signature files verified."
+          path = sys.argv[1]
+          expected_sig = "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"
+          expected_digest = "http://www.w3.org/2001/04/xmlenc#sha256"
+          with zipfile.ZipFile(path) as zf:
+              names = set(zf.namelist())
+              for name in ("author-signature.xml", "signature1.xml"):
+                  assert name in names, f"Missing {name}"
+                  root = ET.fromstring(zf.read(name))
+                  sig = [e.attrib.get("Algorithm") for e in root.iter() if e.tag.endswith("SignatureMethod")]
+                  digests = [e.attrib.get("Algorithm") for e in root.iter() if e.tag.endswith("DigestMethod")]
+                  certs = [e for e in root.iter() if e.tag.endswith("X509Certificate")]
+                  assert sig == [expected_sig], f"{name}: unexpected signature algorithm: {sig}"
+                  assert digests and all(x == expected_digest for x in digests), f"{name}: unexpected digest algorithms: {digests}"
+                  assert len(certs) >= 2, f"{name}: certificate chain is incomplete ({len(certs)} certificates)"
+                  print(f"{name}: RSA-SHA256, SHA256 digests, {len(certs)} certificates")
+          print("Signed WGT passed Tizen 5.5 signing-format checks.")
+          PY
           BASH
 
       - name: Upload signed WGT
