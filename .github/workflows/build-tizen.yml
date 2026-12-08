@@ -123,11 +123,7 @@ jobs:
           test -s "$CA_CERT"
           printf '%s\n' '<?xml version="1.0" encoding="UTF-8" standalone="no"?>' '<profiles version="3.1"></profiles>' > "$PROFILES_XML"
 
-          "$TIZEN_ROOT/tools/tizen-core/tz" security-profiles add \\
-            -n RiyashTV \\
-            -a "$PROFILE_DIR/author.p12" -p "$AUTHOR_P12_PASSWORD" \\
-            -d "$PROFILE_DIR/distributor.p12" -P "$DISTRIBUTOR_P12_PASSWORD" \\
-            -C "$CA_CERT" -x "$PROFILES_XML" -A
+          "$TIZEN_ROOT/tools/tizen-core/tz" security-profiles add -n RiyashTV -a "$PROFILE_DIR/author.p12" -p "$AUTHOR_P12_PASSWORD" -d "$PROFILE_DIR/distributor.p12" -P "$DISTRIBUTOR_P12_PASSWORD" -C "$CA_CERT" -x "$PROFILES_XML" -A
 
           test -s "$PROFILES_XML"
           "$TIZEN_ROOT/tools/tizen-core/tz" security-profiles list -x "$PROFILES_XML"
@@ -137,10 +133,7 @@ jobs:
           zip -r "$RUNNER_TEMP/PSP-TV-Port-0.2.5-UNSIGNED.wgt" config.xml index.html css js tizen-service.js
           unzip -t "$RUNNER_TEMP/PSP-TV-Port-0.2.5-UNSIGNED.wgt"
 
-          "$TIZEN_ROOT/tools/tizen-core/tz" pack \\
-            -t wgt -s RiyashTV -p "$PROFILES_XML" \\
-            -b "$RUNNER_TEMP/PSP-TV-Port-0.2.5-UNSIGNED.wgt" \\
-            -o "dist/PSP-TV-Port-0.2.5-SIGNED.wgt"
+          "$TIZEN_ROOT/tools/tizen-core/tz" pack -t wgt -s RiyashTV -p "$PROFILES_XML" -b "$RUNNER_TEMP/PSP-TV-Port-0.2.5-UNSIGNED.wgt" -o "dist/PSP-TV-Port-0.2.5-SIGNED.wgt"
 
           test -s "dist/PSP-TV-Port-0.2.5-SIGNED.wgt"
           unzip -t "dist/PSP-TV-Port-0.2.5-SIGNED.wgt"
