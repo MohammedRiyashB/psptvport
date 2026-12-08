@@ -137,8 +137,8 @@ jobs:
 
           test -s "dist/PSP-TV-Port-0.2.5-SIGNED.wgt"
           unzip -t "dist/PSP-TV-Port-0.2.5-SIGNED.wgt"
-          unzip -Z1 "dist/PSP-TV-Port-0.2.5-SIGNED.wgt" | grep -Fxq 'META-INF/author-signature.xml'
-          unzip -Z1 "dist/PSP-TV-Port-0.2.5-SIGNED.wgt" | grep -Fxq 'META-INF/signature1.xml'
+          unzip -Z1 "dist/PSP-TV-Port-0.2.5-SIGNED.wgt" | grep -Fxq 'author-signature.xml'
+          unzip -Z1 "dist/PSP-TV-Port-0.2.5-SIGNED.wgt" | grep -Fxq 'signature1.xml'
           echo "Signed WGT archive and both Tizen signature files verified."
           BASH
 
