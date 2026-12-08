@@ -1,91 +1,41 @@
 # PSP TV Port — Samsung Tizen
 
-An experimental PSP emulator port for Samsung Tizen TV. Target device recorded for this project: **UA32T4310BKXXL**, firmware **T-KTS2UABC-2743.0**.
+Target TV: Samsung UA32T4310BKXXL, Tizen 5.5 / firmware T-KTS2UABC-2743.0.
 
-## Current feature branch
+This repository contains an experimental standalone Tizen WGT and a TizenBrew web-module variant. It is not yet a working PSP emulator: the PPSSPP WebAssembly runtime has not been integrated or tested on the TV.
 
-Branch: `ppsspp-tizen-wifi-controller`
+## Important architecture
 
-This branch is an engineering prototype, not a finished emulator.
+A TizenBrew web module cannot add Tizen privileges to the already-installed TizenBrew host application. The TizenBrew host manifest currently does not declare filesystem.read or externalstorage, so its module service cannot be relied on to enumerate a USB drive.
 
-- TizenBrew app-module manifest and TV-side service.
-- TV-side removable USB discovery for `.iso`, `.cso`, and `.pbp`.
-- Bounded HTTP byte-range reads for large USB game files.
-- Phone controller page served by the TV on the same local Wi-Fi/hotspot network.
-- Six-digit pairing PIN displayed in the TV app.
-- WebSocket input relay from phone to the TV app.
-- Input-event adapter points for TV remote keys and USB gamepads.
-- Separate GitHub Actions workflow for a Tizen 5.5 / Chromium M69 compatibility build of the community PPSSPP WebAssembly source.
+For USB support, install the standalone WGT built by this repository. Its own config.xml declares filesystem.read, externalstorage, internet and Samsung public network privileges. The WGT also declares its own Tizen service (tizen-service.js) so the HTTP bridge runs in the app service context. The WGT produced by GitHub Actions is unsigned; it must be signed with the user's own Tizen author/distributor certificate before installation. Do not upload private signing keys to this repository.
 
-## Add the experimental module in TizenBrew
+## Standalone WGT build
 
-1. Open TizenBrew on the TV.
-2. Open **Module Manager** and choose **Add GitHub**.
-3. Enter this repository and branch:
+GitHub Actions workflow Build and publish PSP TV Port WGT creates PSP-TV-Port-0.2.5-UNSIGNED.wgt. It includes the web app, service script and privilege manifest. Packaging and XML/JavaScript validation do not prove installation or USB access on the actual TV. The signed package still needs a real-TV test.
 
-   `MohammedRiyashB/psptvport@ppsspp-tizen-wifi-controller`
+## USB library
 
-4. Launch **PSP TV Port** from TizenBrew.
+The standalone service uses the Tizen Filesystem API to enumerate mounted removable storage and search for .iso, .cso and .pbp files. The scan has depth, directory and result limits. The service exposes bounded byte-range reads for future PPSSPP integration. Samsung's API requires filesystem read access and the external-storage privilege for removable drives.
 
-The service starts when TizenBrew loads the module. The TV screen should show a phone-controller URL and a six-digit pairing PIN if the local service started successfully.
+## Phone controller
 
-## Phone controller over your hotspot
+The TV service provides a local HTTP controller page on port 8765. The TV app displays the TV's LAN address and a six-digit pairing PIN. The phone and TV must be connected to the same Wi-Fi hotspot/network. The controller uses HTTP polling, not Bluetooth or WebSockets, to maintain compatibility with the older Tizen 5.5 browser engine. After the controller page is loaded, input traffic stays on the local network; mobile data is not required.
 
-1. Turn on the phone's Wi-Fi hotspot.
-2. Connect the Samsung TV to that hotspot.
-3. Keep the phone on its own hotspot; Bluetooth pairing is not used.
-4. Read the **PHONE CONTROLLER** address and **PAIR PIN** on the TV screen.
-5. Open that address in the phone browser and enter the PIN.
+## Emulator status
 
-Controller traffic stays on the local hotspot network. Mobile data and Internet access are not needed for the phone-to-TV input relay itself. This is still a Wi-Fi connection: the phone and TV must be on the same local network.
+PPSSPP is not integrated. An experimental WebAssembly build workflow exists, but its artifact is not a usable emulator in this app yet. Remaining work includes integrating a TV-tested PPSSPP build, connecting the USB byte-range reader to its virtual filesystem, mapping remote/controller input and implementing persistent save data. Do not expect a game to boot until these steps are complete and tested on the target TV.
 
-## USB game files
+## Offline status
 
-Put your legally obtained PSP backups on the USB drive. The prototype searches mounted removable storage for `.iso`, `.cso`, and `.pbp` files. The Tizen service exposes game-file byte ranges so a future PPSSPP WebAssembly filesystem adapter does not need to copy an entire multi-gigabyte ISO into browser memory.
+The standalone WGT contains its UI and service assets locally. Once installed and launched, local USB library and phone-controller traffic are designed to work without mobile data or Internet access. Actual offline cold-start behavior still requires a TV test.
 
-USB discovery and range reads are not yet verified on the target TV. Samsung's Tizen Filesystem API requires the `http://tizen.org/privilege/filesystem.read` privilege. The current TizenBrew host manifest does not declare that privilege, and an app module cannot add a host-level Tizen privilege. The local Wi-Fi controller service can run independently, but USB scanning requires a TizenBrew host build that declares the filesystem privilege or another permitted USB-access route. The app also cannot boot a game until the PPSSPP runtime is integrated.
+## References
 
-## PPSSPP build
-
-The workflow **Build PPSSPP for Samsung Tizen 5.5** builds the community WebAssembly PPSSPP fork with an older-browser compatibility profile:
-
-- SIMD disabled
-- pthreads and pthread worker pool disabled
-- WebAssembly BigInt imports disabled
-- WebGL 2 / GLES 3 retained for the first device test
-- 256 MiB initial memory and 1 GiB maximum memory
-
-The build output is an experimental artifact. It is not yet integrated into the TizenBrew app. The next required work is to add a TV-tested Emscripten shell, map the TV's range-read USB endpoint into PPSSPP's virtual filesystem, connect the `psptv-input` events to PPSSPP input, and implement save-data persistence.
-
-## Offline limitations
-
-TizenBrew resolves module metadata and module assets through its module CDN. Therefore, offline cold launch after a restart is **not guaranteed** by this prototype. Once the app and runtime assets are locally available, gameplay and phone-controller traffic are designed to work without mobile data or Internet access. Offline cold launch still needs a separate cache/package solution and a real-TV test.
-
-## Compatibility and validation status
-
-| Feature | Current status |
-|---|---|
-| PSP game library UI | Implemented |
-| TizenBrew module metadata/service | Added on feature branch |
-| USB ISO/CSO/PBP discovery | Prototype; real-TV test pending |
-| Large-file range reads | Prototype; real-TV test pending |
-| Phone controller via hotspot Wi-Fi | Prototype; real-TV test pending |
-| TV remote navigation | Basic UI navigation |
-| USB gamepad input adapter | Added; device test pending |
-| PPSSPP runtime | Build workflow added; not integrated yet |
-| Save data / save states | Not implemented |
-| Offline cold launch | Not guaranteed |
-| Smooth full-speed gameplay | Not verified |
-
-Do not describe this project as a working PSP emulator until a game is actually booted and tested on the target TV.
-
-## Upstream and platform references
-
-- PPSSPP WebAssembly community fork: https://github.com/root-hunter/ppsspp-wasm
 - TizenBrew module format: https://github.com/reisxd/TizenBrew/blob/main/docs/MODULES.md
+- Samsung Filesystem API: https://developer.samsung.com/smarttv/develop/api-references/tizen-web-device-api-references/filesystem-api.html
+- Samsung USB storage guide: https://developer.samsung.com/smarttv/develop/guides/data-handling/handling-usb-storages.html
 - Samsung Web Engine specifications: https://developer.samsung.com/smarttv/develop/specifications/web-engine-specifications.html
-- Samsung WebAssembly guide: https://developer.samsung.com/smarttv/develop/extension-libraries/webassembly/webassembly.html
-- Samsung filesystem API: https://developer.samsung.com/smarttv/develop/api-references/tizen-web-device-api-references/filesystem-api.html
-- Samsung Gamepad API: https://developer.samsung.com/smarttv/develop/guides/user-interaction/gamepad.html
+- PPSSPP WebAssembly community fork: https://github.com/root-hunter/ppsspp-wasm
 
-Use only game backups you are legally entitled to use. Do not commit TV serial numbers, TVkey Device IDs, passwords, certificates, private keys, or access tokens.
+Use only game backups you are legally entitled to use. Never commit TV serial numbers, device IDs, passwords, certificates, private keys or access tokens.
