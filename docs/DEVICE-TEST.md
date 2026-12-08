@@ -4,7 +4,7 @@ Target information supplied for this project:
 
 - Model: UA32T4310BKXXL
 - Firmware: T-KTS2UABC-2743.0
-- Installation route: TizenBrew, if compatible with this package
+- Installation route: install the signed standalone WGT through the supported Samsung TV developer workflow; the distributor certificate must include this TV's DUID. The TizenBrew module is a separate variant, not the installer for this WGT.
 
 Do not publish the TV serial number or TVkey Device ID in this repository.
 
