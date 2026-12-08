@@ -222,10 +222,10 @@
       refreshBtn.disabled = false;
       usbName.textContent = "Bridge unavailable";
       showEmpty(
-        "TizenBrew service not connected",
-        "Open this project from the TizenBrew module manager so its TV-side service can scan the USB drive."
+        "TV filesystem API unavailable",
+        "The TizenBrew host app must expose filesystem.read access for USB scanning. A module cannot add that Tizen privilege."
       );
-      setStatus("TizenBrew TV service is not running", "warning");
+      setStatus("USB filesystem permission unavailable", "warning");
       return;
     }
 
@@ -330,8 +330,14 @@
 
     window.fetch(BRIDGE + "/api/games", { cache: "no-store" })
       .then(function (response) {
-        if (!response.ok) throw new Error("Local TV USB bridge unavailable");
-        return response.json();
+        return response.json().then(function (result) {
+          if (!response.ok) {
+            var error = new Error(result.error || "TV USB scan failed");
+            error.serviceResponded = true;
+            throw error;
+          }
+          return result;
+        });
       })
       .then(function (result) {
         games = (result.games || []).map(function (item) {
@@ -351,8 +357,18 @@
         setStatus(usbLabels.length ? "USB scan complete • local bridge" : "No USB detected",
           usbLabels.length ? "online" : "warning");
       })
-      .catch(function () {
-        scanUSBDirect();
+      .catch(function (error) {
+        if (!error || !error.serviceResponded) {
+          scanUSBDirect();
+          return;
+        }
+        scanBtn.disabled = false;
+        refreshBtn.disabled = false;
+        usbName.textContent = "TV service connected";
+        gameCount.textContent = "0";
+        showEmpty("USB scan blocked", error.message || "The TV service could not access USB storage.");
+        setStatus("TV service running • USB access blocked", "warning");
+        showToast(error.message || "USB access is blocked by the Tizen host app permissions.");
       });
   }
 
