@@ -1,12 +1,17 @@
+
 (function () {
   "use strict";
 
+  var BRIDGE = "http://127.0.0.1:8765";
   var MAX_DIRECTORIES = 1200;
   var MAX_DEPTH = 8;
   var EXTENSIONS = [".iso", ".cso", ".pbp"];
   var games = [];
   var usbLabels = [];
   var toastTimer = null;
+  var bridgeSocket = null;
+  var gameRunning = false;
+  var lastPadState = "";
 
   var scanBtn = document.getElementById("scanBtn");
   var refreshBtn = document.getElementById("refreshBtn");
@@ -16,6 +21,9 @@
   var statusText = document.getElementById("statusText");
   var statusDot = document.getElementById("statusDot");
   var toast = document.getElementById("toast");
+  var phoneUrl = document.getElementById("phoneUrl");
+  var phonePin = document.getElementById("phonePin");
+  var coreStatus = document.getElementById("coreStatus");
 
   function setStatus(message, mood) {
     statusText.textContent = message;
@@ -29,6 +37,75 @@
     toastTimer = window.setTimeout(function () {
       toast.className = "toast";
     }, 3200);
+  }
+
+  function fireInput(buttons, source) {
+    var event;
+    try {
+      event = document.createEvent("CustomEvent");
+      event.initCustomEvent("psptv-input", false, false, {
+        buttons: buttons || {},
+        source: source || "unknown"
+      });
+      window.dispatchEvent(event);
+    } catch (error) {}
+  }
+
+  function connectControllerBridge(info) {
+    if (!window.WebSocket || !info || !info.tvToken) return;
+    try {
+      bridgeSocket = new WebSocket("ws://127.0.0.1:8765");
+      bridgeSocket.onopen = function () {
+        bridgeSocket.send(JSON.stringify({
+          type: "hello",
+          role: "tv",
+          token: info.tvToken
+        }));
+      };
+      bridgeSocket.onmessage = function (event) {
+        var message;
+        try { message = JSON.parse(event.data); } catch (error) { return; }
+        if (message.type === "input") {
+          fireInput(message.buttons || {}, "phone-hotspot");
+        }
+      };
+      bridgeSocket.onclose = function () {
+        bridgeSocket = null;
+        setTimeout(connectBridge, 2500);
+      };
+      bridgeSocket.onerror = function () {
+        try { bridgeSocket.close(); } catch (error) {}
+      };
+    } catch (error) {
+      bridgeSocket = null;
+    }
+  }
+
+  function connectBridge() {
+    if (!window.fetch) {
+      phoneUrl.textContent = "This TV browser lacks Fetch";
+      phonePin.textContent = "N/A";
+      return;
+    }
+    window.fetch(BRIDGE + "/api/info?role=tv", { cache: "no-store" })
+      .then(function (response) {
+        if (!response.ok) throw new Error("TV service unavailable");
+        return response.json();
+      })
+      .then(function (info) {
+        var addresses = info.addresses || [];
+        var address = addresses.length ? addresses[0].address : "";
+        phoneUrl.textContent = address
+          ? "http://" + address + ":" + info.port + "/controller"
+          : "No hotspot IP found";
+        phonePin.textContent = info.pin || "Unavailable";
+        connectControllerBridge(info);
+      })
+      .catch(function () {
+        phoneUrl.textContent = "TizenBrew service not running";
+        phonePin.textContent = "------";
+        setStatus("Open this project from TizenBrew to start its TV service", "warning");
+      });
   }
 
   function fileSystem() {
@@ -76,16 +153,32 @@
     gameGrid.appendChild(panel);
   }
 
+  function loadGame(game) {
+    if (window.PSPTVRuntime && typeof window.PSPTVRuntime.loadGame === "function") {
+      gameRunning = true;
+      coreStatus.textContent = "Starting PPSSPP";
+      window.PSPTVRuntime.loadGame(
+        game.id,
+        game.name,
+        BRIDGE + "/api/game/" + encodeURIComponent(game.id)
+      );
+      return;
+    }
+    gameRunning = false;
+    coreStatus.textContent = "PPSSPP runtime pending";
+    showToast("USB game found. PPSSPP has not been built for this TV yet, so it cannot start.");
+    setStatus("USB library ready • emulator port pending", "warning");
+  }
+
   function renderGames() {
     while (gameGrid.firstChild) gameGrid.removeChild(gameGrid.firstChild);
     gameCount.textContent = String(games.length);
-
     if (!games.length) {
       showEmpty(
         usbLabels.length ? "No PSP games found" : "Connect your USB drive",
         usbLabels.length
-          ? "USB storage is visible, but no .ISO, .CSO or .PBP files were found. Put a game in the USB root or a subfolder."
-          : "Connect the USB drive to the TV, then choose Scan USB."
+          ? "USB is mounted, but no .ISO, .CSO or .PBP files were found."
+          : "Connect the USB drive, then choose Scan USB."
       );
       return;
     }
@@ -99,7 +192,7 @@
         var card = document.createElement("button");
         card.type = "button";
         card.className = "game-card focusable";
-        card.title = game.path;
+        card.title = game.name + " — " + game.path;
 
         var icon = document.createElement("span");
         icon.className = "game-symbol";
@@ -115,105 +208,112 @@
         card.appendChild(title);
         card.appendChild(size);
         card.addEventListener("click", function () {
-          showToast("File found on USB. The PPSSPP emulator core is not included in this build yet.");
-          setStatus("USB library ready • emulator core pending", "online");
+          loadGame(game);
         });
         gameGrid.appendChild(card);
       }(games[i]));
     }
   }
 
-  function withSlash(path) {
-    var value = String(path || "");
-    return value.charAt(value.length - 1) === "/" ? value : value + "/";
-  }
-
-  function skipFolder(name) {
-    var value = String(name || "").toLowerCase();
-    return value.charAt(0) === "." ||
-      value === "$recycle.bin" ||
-      value === "system volume information" ||
-      value === "lost.dir";
-  }
-
-  function scanOneUSB(fs, storage, done) {
-    var found = [];
-    fs.resolve(storage.label, function (root) {
-      var rootPath = root && root.fullPath ? root.fullPath : storage.label;
-      var queue = [{ path: withSlash(rootPath), depth: 0 }];
-      var checked = 0;
-
-      function next() {
-        if (!queue.length || checked >= MAX_DIRECTORIES) {
-          done(found);
-          return;
-        }
-
-        var folder = queue.shift();
-        checked += 1;
-        try {
-          fs.listDirectory(folder.path, function (entries) {
-            for (var i = 0; i < entries.length; i += 1) {
-              var entry = entries[i];
-              var name = entry && entry.name ? entry.name : "";
-              var path = entry && entry.fullPath ? entry.fullPath : "";
-              if (entry && entry.isDirectory) {
-                if (folder.depth < MAX_DEPTH && path && !skipFolder(name)) {
-                  queue.push({ path: withSlash(path), depth: folder.depth + 1 });
-                }
-              } else if (name && path && hasGameExtension(name)) {
-                found.push({
-                  name: name,
-                  path: path,
-                  size: entry.fileSize || 0,
-                  storage: storage.label
-                });
-              }
-            }
-            next();
-          }, function () {
-            next();
-          });
-        } catch (error) {
-          next();
-        }
-      }
-
-      next();
-    }, function () {
-      done(found);
-    }, "r");
-  }
-
-  function scanUSBs(fs, storages, index) {
-    if (index >= storages.length) {
+  function scanUSBDirect() {
+    var fs = fileSystem();
+    if (!fs) {
       scanBtn.disabled = false;
       refreshBtn.disabled = false;
-      usbName.textContent = usbLabels.length ? usbLabels.join(", ") : "No USB detected";
-      renderGames();
-      if (usbLabels.length) {
-        setStatus("USB scan complete • works offline", "online");
-        showToast("USB scan complete. Found " + games.length + " PSP game file(s).");
-      } else {
-        setStatus("No USB storage detected", "warning");
-      }
+      usbName.textContent = "Bridge unavailable";
+      showEmpty(
+        "TizenBrew service not connected",
+        "Open this project from the TizenBrew module manager so its TV-side service can scan the USB drive."
+      );
+      setStatus("TizenBrew TV service is not running", "warning");
       return;
     }
 
-    scanOneUSB(fs, storages[index], function (found) {
-      games = games.concat(found);
-      scanUSBs(fs, storages, index + 1);
+    var found = [];
+    var labels = [];
+
+    function skipFolder(name) {
+      var value = String(name || "").toLowerCase();
+      return value.charAt(0) === "." ||
+        value === "$recycle.bin" ||
+        value === "system volume information" ||
+        value === "lost.dir";
+    }
+
+    function scanStorage(storage, finished) {
+      fs.resolve(storage.label, function (root) {
+        var base = root && root.fullPath ? root.fullPath : storage.label;
+        var queue = [{ path: base, depth: 0 }];
+        var checked = 0;
+
+        function next() {
+          if (!queue.length || checked >= MAX_DIRECTORIES) {
+            finished();
+            return;
+          }
+          var folder = queue.shift();
+          checked += 1;
+          try {
+            fs.listDirectory(folder.path, function (entries) {
+              (entries || []).forEach(function (entry) {
+                if (!entry || !entry.name || !entry.fullPath) return;
+                if (entry.isDirectory) {
+                  if (folder.depth < MAX_DEPTH && !skipFolder(entry.name)) {
+                    queue.push({ path: entry.fullPath, depth: folder.depth + 1 });
+                  }
+                } else if (hasGameExtension(entry.name)) {
+                  found.push({
+                    id: String(found.length),
+                    name: entry.name,
+                    path: entry.fullPath,
+                    size: entry.fileSize || entry.size || 0,
+                    storage: storage.label
+                  });
+                }
+              });
+              next();
+            }, function () { next(); });
+          } catch (error) {
+            next();
+          }
+        }
+        next();
+      }, function () { finished(); }, "r");
+    }
+
+    fs.listStorages(function (storages) {
+      var removable = (storages || []).filter(function (item) {
+        return item && item.label &&
+          String(item.label).indexOf("removable_") === 0 &&
+          String(item.state).toUpperCase() === "MOUNTED";
+      });
+
+      function nextStorage(index) {
+        if (index >= removable.length) {
+          games = found;
+          usbLabels = labels;
+          scanBtn.disabled = false;
+          refreshBtn.disabled = false;
+          usbName.textContent = labels.length ? labels.join(", ") : "No USB detected";
+          renderGames();
+          setStatus(labels.length ? "USB scan complete" : "No USB detected", labels.length ? "online" : "warning");
+          return;
+        }
+        labels.push(removable[index].label);
+        scanStorage(removable[index], function () {
+          nextStorage(index + 1);
+        });
+      }
+      nextStorage(0);
+    }, function (error) {
+      scanBtn.disabled = false;
+      refreshBtn.disabled = false;
+      setStatus("USB scan error", "warning");
+      showToast(error && error.message ? error.message : "Tizen could not list USB storage.");
     });
   }
 
   function scanUSB() {
-    var fs = fileSystem();
-    if (!fs) {
-      setStatus("Tizen TV required for USB scanning", "warning");
-      showToast("The USB scanner works in the installed Tizen TV app, not in a normal browser preview.");
-      return;
-    }
-
     scanBtn.disabled = true;
     refreshBtn.disabled = true;
     games = [];
@@ -223,43 +323,37 @@
     showEmpty("Scanning USB storage", "Looking for PSP ISO, CSO and PBP files.");
     setStatus("Scanning connected USB storage…", "");
 
-    try {
-      fs.listStorages(function (storages) {
-        var removable = [];
-        for (var i = 0; i < storages.length; i += 1) {
-          var item = storages[i];
-          if (item && item.label &&
-              String(item.label).indexOf("removable_") === 0 &&
-              String(item.state).toUpperCase() === "MOUNTED") {
-            removable.push(item);
-            usbLabels.push(item.label);
-          }
-        }
+    if (!window.fetch) {
+      scanUSBDirect();
+      return;
+    }
 
-        if (!removable.length) {
-          scanBtn.disabled = false;
-          refreshBtn.disabled = false;
-          usbName.textContent = "No USB detected";
-          gameCount.textContent = "0";
-          showEmpty("USB drive not found", "Connect the HP USB drive, wait for it to mount, then choose Scan USB.");
-          setStatus("No mounted USB storage found", "warning");
-          return;
-        }
-        scanUSBs(fs, removable, 0);
-      }, function (error) {
+    window.fetch(BRIDGE + "/api/games", { cache: "no-store" })
+      .then(function (response) {
+        if (!response.ok) throw new Error("Local TV USB bridge unavailable");
+        return response.json();
+      })
+      .then(function (result) {
+        games = (result.games || []).map(function (item) {
+          return {
+            id: String(item.id),
+            name: item.name,
+            path: item.storage || "USB",
+            size: item.size || 0,
+            storage: item.storage || "USB"
+          };
+        });
+        usbLabels = result.storages || [];
         scanBtn.disabled = false;
         refreshBtn.disabled = false;
-        usbName.textContent = "Access unavailable";
-        setStatus("USB access error", "warning");
-        showToast(error && error.message ? error.message : "Tizen could not list USB storage.");
+        usbName.textContent = usbLabels.length ? usbLabels.join(", ") : "No USB detected";
+        renderGames();
+        setStatus(usbLabels.length ? "USB scan complete • local bridge" : "No USB detected",
+          usbLabels.length ? "online" : "warning");
+      })
+      .catch(function () {
+        scanUSBDirect();
       });
-    } catch (error) {
-      scanBtn.disabled = false;
-      refreshBtn.disabled = false;
-      usbName.textContent = "Access unavailable";
-      setStatus("USB scan failed", "warning");
-      showToast(error && error.message ? error.message : "Unable to start USB scan.");
-    }
   }
 
   function moveFocus(direction) {
@@ -297,9 +391,32 @@
     if (best) best.focus();
   }
 
+  function remoteButton(key, down) {
+    var map = {
+      ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
+      Enter: "cross", Escape: "circle", Backspace: "circle"
+    };
+    var name = map[key];
+    if (!name) return false;
+    var state = {};
+    state[name] = !!down;
+    fireInput(state, "tv-remote");
+    return true;
+  }
+
   function onRemoteKey(event) {
     var key = event.key;
     var code = event.keyCode || event.which;
+
+    if (gameRunning) {
+      if (remoteButton(key, true)) event.preventDefault();
+      else if (code === 13) {
+        remoteButton("Enter", true);
+        event.preventDefault();
+      }
+      return;
+    }
+
     var direction = null;
     if (key === "ArrowLeft" || code === 37) direction = "left";
     else if (key === "ArrowRight" || code === 39) direction = "right";
@@ -309,23 +426,73 @@
     if (direction) {
       event.preventDefault();
       moveFocus(direction);
+    }
+  }
+
+  function onRemoteKeyUp(event) {
+    if (!gameRunning) return;
+    remoteButton(event.key, false);
+  }
+
+  function pollUSBGamepad() {
+    if (!navigator.getGamepads) return;
+    var list;
+    try { list = navigator.getGamepads(); } catch (error) { return; }
+    if (!list) return;
+
+    var pad = null;
+    for (var i = 0; i < list.length; i += 1) {
+      if (list[i] && list[i].connected) {
+        pad = list[i];
+        break;
+      }
+    }
+
+    if (!pad) {
+      if (lastPadState) {
+        lastPadState = "";
+        fireInput({}, "usb-gamepad");
+      }
       return;
     }
-    if (key === "Escape" || key === "Backspace" || code === 10009 || code === 8) {
-      event.preventDefault();
-      showToast("Use Scan USB to refresh your game library.");
+
+    var axes = pad.axes || [];
+    var buttons = pad.buttons || [];
+    function isPressed(index) {
+      return !!(buttons[index] && (buttons[index].pressed || buttons[index].value > 0.5));
+    }
+    var state = {
+      up: isPressed(12) || Number(axes[1]) < -0.55,
+      down: isPressed(13) || Number(axes[1]) > 0.55,
+      left: isPressed(14) || Number(axes[0]) < -0.55,
+      right: isPressed(15) || Number(axes[0]) > 0.55,
+      cross: isPressed(0),
+      circle: isPressed(1),
+      square: isPressed(2),
+      triangle: isPressed(3),
+      l: isPressed(4) || isPressed(6),
+      r: isPressed(5) || isPressed(7),
+      select: isPressed(8),
+      start: isPressed(9)
+    };
+    var encoded = JSON.stringify(state);
+    if (encoded !== lastPadState) {
+      lastPadState = encoded;
+      fireInput(state, "usb-gamepad");
     }
   }
 
   scanBtn.addEventListener("click", scanUSB);
   refreshBtn.addEventListener("click", scanUSB);
   document.addEventListener("keydown", onRemoteKey);
+  document.addEventListener("keyup", onRemoteKeyUp);
 
   window.addEventListener("load", function () {
     window.setTimeout(function () {
       scanBtn.focus();
-      if (fileSystem()) scanUSB();
-      else setStatus("Offline interface ready • Tizen TV needed for USB", "warning");
+      connectBridge();
+      scanUSB();
+      window.setInterval(pollUSBGamepad, 40);
     }, 250);
   });
 }());
