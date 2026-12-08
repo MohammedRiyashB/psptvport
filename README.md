@@ -19,7 +19,7 @@ An experimental offline-first PPSSPP port investigation for Samsung Tizen TVs. T
 
 The app's current UI files are local; it does not load remote scripts, fonts, images, or web pages. Samsung documents `listStorages()` and `removable_...` roots for external storage. The app requests `filesystem.read` only and opens storage in read-only mode.
 
-## Build from an Android phone
+## Install through TizenBrew Installer (GitHub import)\n\nThe build workflow publishes a GitHub Release containing a `.wgt` asset. In the TV version of TizenBrew Installer, choose **Import from GitHub** and enter `MohammedRiyashB/psptvport`. The installer reads the latest GitHub Release and selects its first `.wgt` or `.tpk` asset.\n\n**Signing limitation:** the workflow currently publishes an unsigned WGT for packaging and installer-path testing. TizenBrew Installer can re-sign packages on Tizen 7+ when its Samsung author/distributor certificate setup is completed. On older Tizen versions it does not perform that re-signing step, so this unsigned package may be rejected. Do not treat a published release as proof of installability.\n\n## Build from an Android phone
 
 1. Open the repository's **Actions** tab on GitHub.
 2. Select **Build Tizen web package**.
