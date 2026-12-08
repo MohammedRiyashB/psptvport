@@ -9,7 +9,10 @@
   var games = [];
   var usbLabels = [];
   var toastTimer = null;
-  var bridgeSocket = null;
+  var controllerPollTimer = null;
+  var controllerPollBusy = false;
+  var controllerSequence = 0;
+  var controllerToken = "";
   var gameRunning = false;
   var lastPadState = "";
   var bridgeRetryTimer = null;
@@ -53,34 +56,35 @@
     } catch (error) {}
   }
 
-  function connectControllerBridge(info) {
-    if (!window.WebSocket || !info || !info.tvToken) return;
-    try {
-      bridgeSocket = new WebSocket("ws://127.0.0.1:8765");
-      bridgeSocket.onopen = function () {
-        bridgeSocket.send(JSON.stringify({
-          type: "hello",
-          role: "tv",
-          token: info.tvToken
-        }));
-      };
-      bridgeSocket.onmessage = function (event) {
-        var message;
-        try { message = JSON.parse(event.data); } catch (error) { return; }
-        if (message.type === "input") {
-          fireInput(message.buttons || {}, "phone-hotspot");
+  function pollControllerBridge() {
+    if (!window.fetch || !controllerToken || controllerPollBusy) return;
+    controllerPollBusy = true;
+    window.fetch(BRIDGE + "/api/poll?token=" + encodeURIComponent(controllerToken) +
+      "&after=" + controllerSequence, { cache: "no-store" })
+      .then(function (response) {
+        if (!response.ok) throw new Error("Controller poll failed");
+        return response.json();
+      })
+      .then(function (result) {
+        var events = result.events || [];
+        for (var i = 0; i < events.length; i += 1) {
+          if (Number(events[i].seq) > controllerSequence) {
+            controllerSequence = Number(events[i].seq);
+            fireInput(events[i].buttons || {}, "phone-hotspot");
+          }
         }
-      };
-      bridgeSocket.onclose = function () {
-        bridgeSocket = null;
-        setTimeout(connectBridge, 2500);
-      };
-      bridgeSocket.onerror = function () {
-        try { bridgeSocket.close(); } catch (error) {}
-      };
-    } catch (error) {
-      bridgeSocket = null;
-    }
+      })
+      .catch(function () {})
+      .then(function () { controllerPollBusy = false; });
+  }
+
+  function connectControllerBridge(info) {
+    if (!info || !info.tvToken) return;
+    controllerToken = info.tvToken;
+    controllerSequence = 0;
+    if (controllerPollTimer) window.clearInterval(controllerPollTimer);
+    pollControllerBridge();
+    controllerPollTimer = window.setInterval(pollControllerBridge, 100);
   }
 
   function connectBridge() {
