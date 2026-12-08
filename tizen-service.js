@@ -6,8 +6,8 @@
 (function () {
   "use strict";
 
-  if (global.__pspTvPortBridgeStarted) return;
-  global.__pspTvPortBridgeStarted = true;
+  // TizenBrew runs service files in a VM sandbox that intentionally omits Node's global alias.
+  // TizenBrew tracks service instances itself, so this script must not reference global.
 
   var http = require("http");
   var os = require("os");
@@ -76,17 +76,18 @@
   }
 
   function scanUSB(done) {
-    var api = typeof tizen !== "undefined" && tizen.filesystem;
+    var api = typeof tizen !== "undefined" && tizen && tizen.filesystem;
     if (!api || typeof api.listStorages !== "function") {
       done(new Error("Tizen filesystem API is unavailable in the TizenBrew service."));
       return;
     }
 
-    api.listStorages(function (storages) {
+    try { api.listStorages(function (storages) {
       var mounted = [];
       (storages || []).forEach(function (storage) {
         if (storage && storage.label &&
-            String(storage.label).indexOf("removable_") === 0 &&
+            (String(storage.type).toUpperCase() === "EXTERNAL" ||
+             String(storage.label).toLowerCase().indexOf("removable_") === 0) &&
             String(storage.state).toUpperCase() === "MOUNTED") {
           mounted.push(storage);
         }
@@ -160,7 +161,9 @@
       nextStorage();
     }, function (error) {
       done(error || new Error("Unable to list Tizen storage."));
-    });
+    }); } catch (error) {
+      done(error);
+    }
   }
 
   function findGame(id) {
@@ -294,8 +297,15 @@
       return;
     }
 
+    if (pathname === "/api/health") {
+      var fsApi = typeof tizen !== "undefined" && tizen && tizen.filesystem;
+      sendJson(res, 200, { ok: true, service: "running", port: PORT, filesystemApiAvailable: !!(fsApi && typeof fsApi.listStorages === "function") });
+      return;
+    }
+
     if (pathname === "/api/info") {
-      var info = { port: PORT, addresses: privateIPv4Addresses(), controllerPath: "/controller", paired: tvSockets.length > 0 };
+      var fsApi = typeof tizen !== "undefined" && tizen && tizen.filesystem;
+      var info = { port: PORT, addresses: privateIPv4Addresses(), controllerPath: "/controller", paired: tvSockets.length > 0, filesystemApiAvailable: !!(fsApi && typeof fsApi.listStorages === "function") };
       if (parsed.query.role === "tv") {
         info.tvToken = tvToken;
         info.pin = pairingPin;
