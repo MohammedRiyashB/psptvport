@@ -54,7 +54,7 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           zip -r dist/PSP-TV-Port-0.2.5-UNSIGNED.wgt config.xml index.html css js tizen-service.js
-          unzip -t dist/PSP-TV-Port-0.1.1-UNSIGNED.wgt
+          unzip -t dist/PSP-TV-Port-0.2.5-UNSIGNED.wgt
 
       - name: Publish GitHub release for TizenBrew Installer
         uses: softprops/action-gh-release@v2
@@ -63,7 +63,7 @@ jobs:
           name: PSP TV Port v0.2.5 (unsigned standalone package)
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
-          files: dist/PSP-TV-Port-0.1.1-UNSIGNED.wgt
+          files: dist/PSP-TV-Port-0.2.5-UNSIGNED.wgt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
