@@ -34,6 +34,10 @@ The workflow checks that required files exist, validates `config.xml` as XML, ch
 
 See [docs/SIGNING.md](docs/SIGNING.md) for the Samsung TV certificate requirements and the safe signing workflow. No Samsung certificate has been created or added to this repository; the current WGT remains unsigned.
 
+## TizenBrew and offline requirements
+
+See [docs/TIZENBREW-OFFLINE-LIMITS.md](docs/TIZENBREW-OFFLINE-LIMITS.md). TizenBrew app modules are server-served web pages, and USB access through the Tizen filesystem API is not guaranteed inside them. The TizenBrew route is experimental; do not claim fully offline launch or USB scanning until tested on the target TV. Keep the native local-asset WGT route as a separate path for testing direct Tizen filesystem access.
+
 ## Emulator status
 
 This is not a working PSP emulator yet. Selecting a game currently displays a message because PPSSPP has not been integrated. USB listing must be tested on the actual TV and firmware. Loading multi-gigabyte ISO/CSO files into a WebAssembly runtime, graphics/audio performance, controller mapping, save data, and save states remain future engineering tasks.
