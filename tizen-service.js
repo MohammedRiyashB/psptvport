@@ -415,11 +415,42 @@
   server.on("error", function (error) {
     log("HTTP bridge error: " + (error && error.stack ? error.stack : String(error)));
   });
-  log("Launching PSP TV Port HTTP service.");
-  server.listen(PORT, "0.0.0.0", function () {
-    log("PSP TV Port HTTP service ready on port " + PORT + ". Phone PIN: " + pin);
-  });
 
-  // Export the server only for the CI smoke test; Tizen service launch ignores it.
-  try { if (typeof module !== "undefined" && module) module.exports = server; } catch (e) {}
+  function startHttpBridge() {
+    if (server.listening) {
+      log("HTTP bridge is already running.");
+      return;
+    }
+    log("Launching PSP TV Port HTTP service.");
+    server.listen(PORT, "0.0.0.0", function () {
+      log("PSP TV Port HTTP service ready on port " + PORT + ". Phone PIN: " + pin);
+    });
+  }
+
+  function stopHttpBridge() {
+    if (!server.listening) return;
+    server.close(function () {
+      log("PSP TV Port HTTP service stopped.");
+    });
+  }
+
+  // Tizen Web Service lifecycle hooks. TizenBrew's Node service entry still
+  // starts immediately; the hooks make the same file valid as a packaged
+  // standalone Tizen Web Service.
+  try {
+    if (typeof module !== "undefined" && module) {
+      module.exports = server;
+      module.exports.onStart = function () {
+        log("Tizen service onStart callback.");
+        startHttpBridge();
+      };
+      module.exports.onStop = function () {
+        log("Tizen service onStop callback.");
+        stopHttpBridge();
+      };
+    }
+  } catch (e) {}
+
+  // Keep direct Node/TizenBrew module startup compatible.
+  startHttpBridge();
 }());
