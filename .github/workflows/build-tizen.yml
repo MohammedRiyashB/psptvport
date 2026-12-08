@@ -14,7 +14,7 @@ on:
       - '.github/workflows/build-tizen.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   package:
@@ -220,3 +220,23 @@ jobs:
           path: dist/PSP-TV-Port-0.2.5-SIGNED.wgt
           if-no-files-found: error
           retention-days: 14
+      - name: Generate release checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum PSP-TV-Port-0.2.5-SIGNED.wgt > PSP-TV-Port-0.2.5-SIGNED.wgt.sha256
+
+      - name: Publish signed WGT release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: psp-tv-port-v0.2.5
+          name: PSP TV Port v0.2.5
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          overwrite_files: true
+          files: |
+            dist/PSP-TV-Port-0.2.5-SIGNED.wgt
+            dist/PSP-TV-Port-0.2.5-SIGNED.wgt.sha256
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
