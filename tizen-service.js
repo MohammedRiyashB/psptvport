@@ -1,72 +1,85 @@
 /*
- * PSP TV Port — TizenBrew TV-side bridge.
- * Runs as a TizenBrew service module, not in the browser page.
- * Provides USB metadata/range reads and a local Wi-Fi controller relay.
+ * PSP TV Port — TizenBrew service.
+ * ES5-only and built-in Node modules only: no WebSocket package dependency.
+ * The phone controller uses short HTTP polling requests for old Tizen browsers.
  */
 (function () {
   "use strict";
 
-  // TizenBrew runs service files in a VM sandbox that intentionally omits Node's global alias.
-  // TizenBrew tracks service instances itself, so this script must not reference global.
-
   var http = require("http");
-  var os = require("os");
   var url = require("url");
-  var WebSocket = process.version === "v4.4.3" ? require("ws-old") : require("ws-new");
+  var os = null;
+  try { os = require("os"); } catch (e) {}
+
   var PORT = 8765;
   var MAX_DEPTH = 8;
   var MAX_DIRECTORIES = 1200;
   var MAX_GAMES = 300;
   var MAX_RANGE_BYTES = 1024 * 1024;
   var games = [];
-  var sockets = [];
-  var tvSockets = [];
   var pairingPin = String(Math.floor(100000 + Math.random() * 900000));
   var tvToken = String(Math.random().toString(36).slice(2)) + String(Math.random().toString(36).slice(2));
+  var phonePaired = false;
+  var inputSequence = 0;
+  var inputEvents = [];
 
   function log(message) {
     try { console.log("[PSPTV] " + message); } catch (e) {}
   }
 
-  function sendJson(res, status, body) {
-    var data = new Buffer(JSON.stringify(body), "utf8");
+  function json(res, status, body) {
+    var data = JSON.stringify(body);
     res.writeHead(status, {
       "Content-Type": "application/json; charset=utf-8",
-      "Content-Length": data.length,
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
       "Access-Control-Allow-Headers": "Range, Content-Type",
+      "Access-Control-Expose-Headers": "Accept-Ranges, Content-Range, Content-Length",
       "Cache-Control": "no-store"
     });
     res.end(data);
   }
 
-  function privateIPv4Addresses() {
-    var interfaces = os.networkInterfaces();
-    var addresses = [];
-    Object.keys(interfaces).forEach(function (name) {
-      (interfaces[name] || []).forEach(function (item) {
-        var family = item.family;
-        if ((family === "IPv4" || family === 4) && !item.internal &&
-            item.address && item.address.indexOf("127.") !== 0) {
-          addresses.push({ name: name, address: item.address });
-        }
-      });
-    });
-    addresses.sort(function (a, b) {
-      function score(item) {
-        var name = String(item.name || "").toLowerCase();
-        return /wlan|wifi|wi-fi|wireless/.test(name) ? 0 : 1;
+  function fileSystem() {
+    try {
+      if (typeof tizen !== "undefined" && tizen && tizen.filesystem &&
+          typeof tizen.filesystem.listStorages === "function") {
+        return tizen.filesystem;
       }
-      return score(a) - score(b);
-    });
-    return addresses;
+    } catch (e) {}
+    return null;
   }
 
-  function gameFile(name) {
-    var lower = String(name || "").toLowerCase();
-    return lower.slice(-4) === ".iso" || lower.slice(-4) === ".cso" ||
-      lower.slice(-4) === ".pbp";
+  function addresses() {
+    var result = [];
+    if (!os || typeof os.networkInterfaces !== "function") return result;
+    try {
+      var interfaces = os.networkInterfaces();
+      Object.keys(interfaces || {}).forEach(function (name) {
+        (interfaces[name] || []).forEach(function (item) {
+          var family = item.family;
+          if ((family === "IPv4" || family === 4) && !item.internal &&
+              item.address && item.address.indexOf("127.") !== 0) {
+            result.push({ name: name, address: item.address });
+          }
+        });
+      });
+      result.sort(function (a, b) {
+        function score(item) {
+          return /wlan|wifi|wi-fi|wireless/i.test(String(item.name || "")) ? 0 : 1;
+        }
+        return score(a) - score(b);
+      });
+    } catch (e) {
+      log("Network address lookup failed: " + (e.message || String(e)));
+    }
+    return result;
+  }
+
+  function isGameFile(name) {
+    var value = String(name || "").toLowerCase();
+    return value.slice(-4) === ".iso" || value.slice(-4) === ".cso" ||
+      value.slice(-4) === ".pbp";
   }
 
   function skipFolder(name) {
@@ -76,126 +89,138 @@
   }
 
   function scanUSB(done) {
-    var api = typeof tizen !== "undefined" && tizen && tizen.filesystem;
-    if (!api || typeof api.listStorages !== "function") {
-      done(new Error("Tizen filesystem API is unavailable in the TizenBrew service."));
+    var fs = fileSystem();
+    if (!fs) {
+      done(new Error("Tizen filesystem API is not exposed to TizenBrew. The host app needs filesystem.read and externalstorage privileges."));
       return;
     }
 
-    try { api.listStorages(function (storages) {
-      var mounted = [];
-      (storages || []).forEach(function (storage) {
-        if (storage && storage.label &&
-            (String(storage.type).toUpperCase() === "EXTERNAL" ||
-             String(storage.label).toLowerCase().indexOf("removable_") === 0) &&
-            String(storage.state).toUpperCase() === "MOUNTED") {
-          mounted.push(storage);
-        }
-      });
+    try {
+      fs.listStorages(function (storages) {
+        var mounted = [];
+        (storages || []).forEach(function (storage) {
+          if (!storage || !storage.label) return;
+          var external = String(storage.type || "").toUpperCase() === "EXTERNAL" ||
+            String(storage.label).toLowerCase().indexOf("removable_") === 0;
+          if (external && String(storage.state || "").toUpperCase() === "MOUNTED") {
+            mounted.push(storage);
+          }
+        });
 
-      var result = [];
-      var storageIndex = 0;
+        var found = [];
+        var index = 0;
 
-      function nextStorage() {
-        if (storageIndex >= mounted.length || result.length >= MAX_GAMES) {
-          games = result;
-          done(null, {
-            storages: mounted.map(function (item) { return item.label; }),
-            games: result.map(function (item) {
-              return { id: item.id, name: item.name, size: item.size, storage: item.storage };
-            })
-          });
-          return;
-        }
+        function nextStorage() {
+          if (index >= mounted.length || found.length >= MAX_GAMES) {
+            games = found;
+            done(null, {
+              storages: mounted.map(function (item) { return item.label; }),
+              games: found.map(function (item) {
+                return {
+                  id: item.id,
+                  name: item.name,
+                  size: item.size,
+                  storage: item.storage
+                };
+              })
+            });
+            return;
+          }
 
-        var storage = mounted[storageIndex++];
-        var rootPath = storage.label;
-        try {
-          api.resolve(storage.label, function (root) {
-            if (root && root.fullPath) rootPath = root.fullPath;
-            var queue = [{ path: rootPath, depth: 0 }];
-            var checked = 0;
+          var storage = mounted[index++];
+          var rootPath = storage.label;
+          try {
+            fs.resolve(storage.label, function (root) {
+              if (root && root.fullPath) rootPath = root.fullPath;
+              var queue = [{ path: rootPath, depth: 0 }];
+              var checked = 0;
 
-            function nextDirectory() {
-              if (!queue.length || checked >= MAX_DIRECTORIES || result.length >= MAX_GAMES) {
-                nextStorage();
-                return;
-              }
-              var folder = queue.shift();
-              checked += 1;
-              try {
-                api.listDirectory(folder.path, function (entries) {
-                  (entries || []).forEach(function (entry) {
-                    if (!entry || !entry.name || !entry.fullPath) return;
-                    if (entry.isDirectory) {
-                      if (folder.depth < MAX_DEPTH && !skipFolder(entry.name)) {
-                        queue.push({ path: entry.fullPath, depth: folder.depth + 1 });
+              function nextDirectory() {
+                if (!queue.length || checked >= MAX_DIRECTORIES || found.length >= MAX_GAMES) {
+                  nextStorage();
+                  return;
+                }
+                var folder = queue.shift();
+                checked += 1;
+                try {
+                  fs.listDirectory(folder.path, function (entries) {
+                    (entries || []).forEach(function (entry) {
+                      if (!entry || !entry.name || !entry.fullPath) return;
+                      if (entry.isDirectory) {
+                        if (folder.depth < MAX_DEPTH && !skipFolder(entry.name)) {
+                          queue.push({ path: entry.fullPath, depth: folder.depth + 1 });
+                        }
+                      } else if (isGameFile(entry.name) && found.length < MAX_GAMES) {
+                        found.push({
+                          id: String(found.length),
+                          name: entry.name,
+                          path: entry.fullPath,
+                          size: Number(entry.fileSize || entry.size || 0),
+                          storage: storage.label
+                        });
                       }
-                    } else if (gameFile(entry.name) && result.length < MAX_GAMES) {
-                      result.push({
-                        id: String(result.length),
-                        name: entry.name,
-                        path: entry.fullPath,
-                        size: Number(entry.fileSize || entry.size || 0),
-                        storage: storage.label
-                      });
-                    }
+                    });
+                    nextDirectory();
+                  }, function (error) {
+                    log("Directory scan skipped: " + (error && error.message ? error.message : "unknown error"));
+                    nextDirectory();
                   });
+                } catch (error) {
+                  log("Directory scan exception: " + (error.message || String(error)));
                   nextDirectory();
-                }, function () {
-                  nextDirectory();
-                });
-              } catch (error) {
-                nextDirectory();
+                }
               }
-            }
-            nextDirectory();
-          }, function () {
+              nextDirectory();
+            }, function (error) {
+              log("USB resolve failed: " + (error && error.message ? error.message : "unknown error"));
+              nextStorage();
+            }, "r");
+          } catch (error) {
+            log("USB resolve exception: " + (error.message || String(error)));
             nextStorage();
-          }, "r");
-        } catch (error) {
-          nextStorage();
+          }
         }
-      }
 
-      nextStorage();
-    }, function (error) {
-      done(error || new Error("Unable to list Tizen storage."));
-    }); } catch (error) {
+        nextStorage();
+      }, function (error) {
+        done(error || new Error("Tizen could not list storage devices."));
+      });
+    } catch (error) {
       done(error);
     }
   }
 
   function findGame(id) {
-    for (var i = 0; i < games.length; i += 1) {
+    var i;
+    for (i = 0; i < games.length; i += 1) {
       if (games[i].id === String(id)) return games[i];
     }
     return null;
   }
 
-  function handleFile(req, res, id, headOnly) {
+  function sendGameFile(req, res, id, headOnly) {
     var game = findGame(id);
     if (!game) {
-      sendJson(res, 404, { error: "Game not found. Rescan USB storage." });
+      json(res, 404, { error: "Game not found. Scan the USB drive again." });
       return;
     }
-
     var size = Number(game.size || 0);
     if (!size) {
-      sendJson(res, 500, { error: "File size unavailable from Tizen." });
+      json(res, 500, { error: "The TV did not report this file's size." });
       return;
     }
 
-    var range = req.headers.range || "";
-    var match = /^bytes=(\d+)-(\d*)$/i.exec(range);
+    var match = /^bytes=(\d+)-(\d*)$/i.exec(req.headers.range || "");
     var start = match ? Number(match[1]) : 0;
-    var end = match && match[2] ? Number(match[2]) : Math.min(size - 1, start + MAX_RANGE_BYTES - 1);
+    var end = match && match[2] ? Number(match[2]) :
+      Math.min(size - 1, start + MAX_RANGE_BYTES - 1);
     if (!match && size > MAX_RANGE_BYTES) {
-      sendJson(res, 416, { error: "Use a byte-range request to read large game files." });
+      json(res, 416, { error: "A byte-range request is required for this large game file." });
       return;
     }
-    if (start < 0 || start >= size || end < start || end >= size || end - start + 1 > MAX_RANGE_BYTES) {
-      sendJson(res, 416, { error: "Requested byte range is invalid or too large." });
+    if (start < 0 || start >= size || end < start || end >= size ||
+        end - start + 1 > MAX_RANGE_BYTES) {
+      json(res, 416, { error: "The requested byte range is invalid or too large." });
       return;
     }
 
@@ -205,7 +230,6 @@
       "Content-Length": end - start + 1,
       "Content-Range": "bytes " + start + "-" + end + "/" + size,
       "Access-Control-Allow-Origin": "*",
-      "Access-Control-Expose-Headers": "Accept-Ranges, Content-Range, Content-Length",
       "Cache-Control": "no-store"
     };
     if (headOnly) {
@@ -219,12 +243,12 @@
       handle.seek(start, "BEGIN");
       var bytes = handle.readData(end - start + 1);
       handle.close();
-      var buffer = new Buffer(Array.prototype.slice.call(bytes || []));
+      var buffer = new Buffer(bytes || []);
       headers["Content-Length"] = buffer.length;
       res.writeHead(206, headers);
       res.end(buffer);
     } catch (error) {
-      sendJson(res, 500, { error: "USB read failed: " + (error.message || String(error)) });
+      json(res, 500, { error: "USB file read failed: " + (error.message || String(error)) });
     }
   }
 
@@ -256,16 +280,14 @@
     "<div class='face'><button class='key' data-key='triangle'>△</button><button class='key' data-key='circle'>○</button>",
     "<button class='key' data-key='square'>□</button><button class='key' data-key='cross'>✕</button></div></section>",
     "<div class='meta'><button class='key' data-key='l'>L</button><button class='key' data-key='start'>START</button><button class='key' data-key='r'>R</button></div>",
-    "<p class='hint'>Keep your phone connected to the TV's hotspot Wi-Fi. No Bluetooth and no internet data are needed for local controller input. Keep this page open while playing.</p>",
+    "<p class='hint'>Connect your phone and TV to the same Wi-Fi hotspot. This controller uses local HTTP polling; no Bluetooth or internet data is required after the page is loaded.</p>",
     "</main><script>",
-    "(function(){var ws=null,connected=false,pressed={};var status=document.getElementById('status');",
-    "function setStatus(t){status.textContent=t;}",
-    "function send(){if(ws&&ws.readyState===1&&connected){ws.send(JSON.stringify({type:'input',buttons:pressed}));}}",
-    "function connect(){var pin=document.getElementById('pin').value.trim();if(!/^\\d{6}$/.test(pin)){setStatus('Enter the 6-digit PIN');return;}",
-    "if(ws){try{ws.close();}catch(e){}}ws=new WebSocket('ws://'+location.host);",
-    "ws.onopen=function(){ws.send(JSON.stringify({type:'hello',role:'phone',pin:pin}));setStatus('Pairing…');};",
-    "ws.onmessage=function(e){var m;try{m=JSON.parse(e.data);}catch(x){return;}if(m.type==='ready'){connected=true;setStatus('Connected • Wi-Fi');}if(m.type==='error'){connected=false;setStatus(m.message||'Pairing failed');}};",
-    "ws.onclose=function(){connected=false;setStatus('Disconnected');};ws.onerror=function(){connected=false;setStatus('Connection error');};}",
+    "(function(){var paired=false,pin='',pressed={},status=document.getElementById('status');",
+    "function setStatus(text){status.textContent=text;}",
+    "function request(path){return fetch(path,{cache:'no-store'}).then(function(r){return r.json().then(function(data){if(!r.ok)throw new Error(data.error||'Request failed');return data;});});}",
+    "function connect(){pin=document.getElementById('pin').value.trim();if(!/^\\\\d{6}$/.test(pin)){setStatus('Enter the 6-digit PIN');return;}",
+    "request('/api/pair?pin='+encodeURIComponent(pin)).then(function(){paired=true;setStatus('Connected • Wi-Fi');send();}).catch(function(e){paired=false;setStatus(e.message||'Pairing failed');});}",
+    "function send(){if(!paired)return;var q=encodeURIComponent(JSON.stringify(pressed));request('/api/input?pin='+encodeURIComponent(pin)+'&buttons='+q).catch(function(){paired=false;setStatus('Connection lost');});}",
     "document.getElementById('connect').addEventListener('click',connect);",
     "function press(el,on){var key=el.getAttribute('data-key');if(on){pressed[key]=true;el.classList.add('down');}else{delete pressed[key];el.classList.remove('down');}send();}",
     "var buttons=document.querySelectorAll('[data-key]');for(var i=0;i<buttons.length;i++){(function(el){",
@@ -280,7 +302,9 @@
 
   var server = http.createServer(function (req, res) {
     var parsed = url.parse(req.url, true);
-    var pathname = parsed.pathname || "/";
+    var path = parsed.pathname || "/";
+    var query = parsed.query || {};
+
     if (req.method === "OPTIONS") {
       res.writeHead(204, {
         "Access-Control-Allow-Origin": "*",
@@ -291,99 +315,110 @@
       return;
     }
 
-    if (pathname === "/controller" || pathname === "/") {
-      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Content-Length": Buffer.byteLength(controllerPage), "Cache-Control": "no-store" });
+    if (path === "/" || path === "/controller") {
+      res.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store"
+      });
       res.end(controllerPage);
       return;
     }
 
-    if (pathname === "/api/health") {
-      var fsApi = typeof tizen !== "undefined" && tizen && tizen.filesystem;
-      sendJson(res, 200, { ok: true, service: "running", port: PORT, filesystemApiAvailable: !!(fsApi && typeof fsApi.listStorages === "function") });
+    if (path === "/api/health") {
+      var fs = fileSystem();
+      json(res, 200, {
+        ok: true,
+        service: "running",
+        port: PORT,
+        filesystemApiAvailable: !!fs,
+        filesystemPrivilegeNote: fs ? "API exists; mounted USB scan will verify actual access." :
+          "TizenBrew host app must expose filesystem.read and externalstorage privileges."
+      });
       return;
     }
 
-    if (pathname === "/api/info") {
-      var fsApi = typeof tizen !== "undefined" && tizen && tizen.filesystem;
-      var info = { port: PORT, addresses: privateIPv4Addresses(), controllerPath: "/controller", paired: tvSockets.length > 0, filesystemApiAvailable: !!(fsApi && typeof fsApi.listStorages === "function") };
-      if (parsed.query.role === "tv") {
+    if (path === "/api/info") {
+      var info = {
+        ok: true,
+        port: PORT,
+        addresses: addresses(),
+        controllerPath: "/controller",
+        paired: phonePaired,
+        filesystemApiAvailable: !!fileSystem()
+      };
+      if (query.role === "tv") {
         info.tvToken = tvToken;
         info.pin = pairingPin;
       } else {
         info.pinRequired = true;
       }
-      sendJson(res, 200, info);
+      json(res, 200, info);
       return;
     }
 
-    if (pathname === "/api/games") {
+    if (path === "/api/pair") {
+      if (String(query.pin || "") !== pairingPin) {
+        json(res, 403, { error: "Wrong PIN. Check the code shown on the TV." });
+        return;
+      }
+      phonePaired = true;
+      json(res, 200, { ok: true, paired: true });
+      log("Phone controller paired over local Wi-Fi.");
+      return;
+    }
+
+    if (path === "/api/input") {
+      if (!phonePaired || String(query.pin || "") !== pairingPin) {
+        json(res, 403, { error: "Phone is not paired. Enter the TV PIN first." });
+        return;
+      }
+      var buttons;
+      try { buttons = JSON.parse(String(query.buttons || "{}")); } catch (e) { buttons = {}; }
+      var clean = {};
+      ["up", "down", "left", "right", "cross", "circle", "square", "triangle",
+        "l", "r", "start", "select"].forEach(function (key) {
+        clean[key] = !!(buttons && buttons[key] === true);
+      });
+      inputSequence += 1;
+      inputEvents.push({ seq: inputSequence, buttons: clean });
+      if (inputEvents.length > 80) inputEvents.splice(0, inputEvents.length - 80);
+      json(res, 200, { ok: true, seq: inputSequence });
+      return;
+    }
+
+    if (path === "/api/poll") {
+      if (String(query.token || "") !== tvToken) {
+        json(res, 403, { error: "Invalid TV controller token." });
+        return;
+      }
+      var after = Number(query.after || 0);
+      var pending = inputEvents.filter(function (item) { return item.seq > after; });
+      json(res, 200, { ok: true, latest: inputSequence, events: pending });
+      return;
+    }
+
+    if (path === "/api/games") {
       scanUSB(function (error, result) {
-        if (error) sendJson(res, 500, { error: error.message || String(error) });
-        else sendJson(res, 200, result);
+        if (error) json(res, 503, { error: error.message || String(error) });
+        else json(res, 200, result);
       });
       return;
     }
 
-    if (pathname.indexOf("/api/game/") === 0) {
-      handleFile(req, res, decodeURIComponent(pathname.slice("/api/game/".length)), req.method === "HEAD");
+    if (path.indexOf("/api/game/") === 0) {
+      sendGameFile(req, res, decodeURIComponent(path.slice("/api/game/".length)), req.method === "HEAD");
       return;
     }
 
-    sendJson(res, 404, { error: "Not found" });
-  });
-
-  var wsServer = new WebSocket.Server({ server: server });
-  wsServer.on("connection", function (socket) {
-    sockets.push(socket);
-    var role = null;
-    socket.on("message", function (raw) {
-      var message;
-      try { message = JSON.parse(raw); } catch (error) { return; }
-
-      if (!role && message.type === "hello") {
-        if (message.role === "tv" && message.token === tvToken) {
-          role = "tv";
-          tvSockets.push(socket);
-          socket.send(JSON.stringify({ type: "ready", role: "tv" }));
-          return;
-        }
-        if (message.role === "phone" && message.pin === pairingPin) {
-          role = "phone";
-          socket.send(JSON.stringify({ type: "ready", role: "phone" }));
-          return;
-        }
-        socket.send(JSON.stringify({ type: "error", message: "Wrong PIN or invalid client." }));
-        try { socket.close(); } catch (e) {}
-        return;
-      }
-
-      if (role === "phone" && message.type === "input") {
-        var clean = {};
-        var source = message.buttons || {};
-        ["up", "down", "left", "right", "cross", "circle", "square", "triangle", "l", "r", "start", "select"].forEach(function (key) {
-          clean[key] = source[key] === true;
-        });
-        var packet = JSON.stringify({ type: "input", buttons: clean });
-        tvSockets.slice().forEach(function (client) {
-          try {
-            if (client.readyState === WebSocket.OPEN) client.send(packet);
-          } catch (e) {}
-        });
-      }
-    });
-
-    socket.on("close", function () {
-      sockets = sockets.filter(function (item) { return item !== socket; });
-      tvSockets = tvSockets.filter(function (item) { return item !== socket; });
-    });
-    socket.on("error", function () {});
+    json(res, 404, { error: "Endpoint not found." });
   });
 
   server.on("error", function (error) {
-    log("Local bridge error: " + (error.message || String(error)));
+    log("HTTP bridge error: " + (error && error.stack ? error.stack : String(error)));
   });
+
+  log("Starting HTTP-only TV bridge service.");
   server.listen(PORT, "0.0.0.0", function () {
-    log("Local bridge listening on port " + PORT + ". Pair PIN: " + pairingPin);
-    log("Controller addresses: " + privateIPv4Addresses().join(", "));
+    log("HTTP bridge ready on port " + PORT + ". Pair PIN: " + pairingPin);
   });
-})();
+}());
