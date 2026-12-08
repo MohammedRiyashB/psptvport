@@ -132,7 +132,7 @@ jobs:
 
           printf '%s' "$AUTHOR_P12_BASE64" | tr -d '[:space:]' | base64 --decode > "$PROFILE_DIR/author.p12"
           printf '%s' "$DISTRIBUTOR_P12_BASE64" | tr -d '[:space:]' | base64 --decode > "$PROFILE_DIR/distributor.p12"
-          cp "$CA_SOURCE" "$CA_CERT"
+          cp "$CA_DIR/vd_tizen_dev_public2.crt" "$CA_CERT"
           chmod 600 "$PROFILE_DIR/author.p12" "$PROFILE_DIR/distributor.p12"
           chmod 644 "$CA_CERT"
 
