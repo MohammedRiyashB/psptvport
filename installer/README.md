@@ -6,10 +6,9 @@ A single-purpose local browser installer for **Samsung UA32T4310BKXXL · Tizen 5
 
 The browser page has one primary action: **Install the App**. On page load the local service:
 
-1. Checks current SDB connections.
-2. If no TV is connected, scans private local IPv4 networks (bounded to at most /24 per interface) for Samsung SDB TCP port 26101 and connects to a responding TV.
-3. Reads the connected TV DUID.
-4. Checks for the latest published signed WGT release.
+1. Scans private local IPv4 networks (bounded to at most /24 per interface) for Samsung SDB TCP port 26101.
+2. Connects directly to a responding TV and reads its DUID.
+3. Checks for the latest published signed WGT release.
 
 The install action downloads the project's fixed release assets, verifies SHA-256, checks Tizen package metadata and the DUID embedded in the Samsung distributor certificate, transfers the WGT over SDB, and invokes the TV-side package installer. There is no GitHub import control and no local package picker.
 
@@ -53,10 +52,10 @@ The distributor certificate must already contain the TV DUID. If the TV identity
 
 - Localhost-only server; no public-network binding.
 - LAN discovery is bounded to at most a /24 per private IPv4 interface.
-- SDB is invoked with `execFile`, not an interpolated shell command.
+- Only fixed SDB service commands are sent over the direct protocol connection; the browser cannot supply remote shell commands.
 - Package size is capped at 300 MB and SHA-256 is checked before installation.
 - The distributor certificate DUID must match the TV detected at install time.
-- A real SDB executable, TV Developer Mode, same-LAN connectivity, a published signed release and TV authorization are required.
+- TV Developer Mode, same-LAN connectivity, a published signed release and TV authorization are required.
 - Installation is not reported as successful until the TV installer returns a success-like response. Actual installation still needs a real-TV test.
 
 **Emulator status:** the PSP TV Port app repository currently documents that the PPSSPP WASM runtime is not integrated or tested on the TV. Installing this app does not yet mean PSP games can be launched.
