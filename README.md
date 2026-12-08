@@ -30,6 +30,10 @@ The workflow checks that required files exist, validates `config.xml` as XML, ch
 
 **Important: the workflow artifact is unsigned. It is a packaging/test artifact, not guaranteed to install on a Samsung TV.** Samsung's normal TV SDK packaging flow signs WGT packages using a configured certificate profile. A valid author/distributor certificate and compatible signing toolchain are still needed for an installable package. Do not install this unsigned artifact unless the chosen TizenBrew workflow explicitly supports it and you understand its trust requirements.
 
+## Signing
+
+See [docs/SIGNING.md](docs/SIGNING.md) for the Samsung TV certificate requirements and the safe signing workflow. No Samsung certificate has been created or added to this repository; the current WGT remains unsigned.
+
 ## Emulator status
 
 This is not a working PSP emulator yet. Selecting a game currently displays a message because PPSSPP has not been integrated. USB listing must be tested on the actual TV and firmware. Loading multi-gigabyte ISO/CSO files into a WebAssembly runtime, graphics/audio performance, controller mapping, save data, and save states remain future engineering tasks.
