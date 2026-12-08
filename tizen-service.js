@@ -419,4 +419,7 @@
   server.listen(PORT, "0.0.0.0", function () {
     log("PSP TV Port HTTP service ready on port " + PORT + ". Phone PIN: " + pin);
   });
+
+  // Export the server only for the CI smoke test; Tizen service launch ignores it.
+  try { if (typeof module !== "undefined" && module) module.exports = server; } catch (e) {}
 }());
