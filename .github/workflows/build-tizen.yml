@@ -1,0 +1,57 @@
+name: Build Tizen web package
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'config.xml'
+      - 'index.html'
+      - 'css/**'
+      - 'js/**'
+      - '.github/workflows/build-tizen.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Validate project files
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f config.xml
+          test -f index.html
+          test -f css/app.css
+          test -f js/app.js
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          ET.parse("config.xml")
+          print("config.xml: valid XML")
+          PY
+          node --check js/app.js
+          grep -q 'filesystem.read' config.xml
+          echo "Required project files and JavaScript syntax are valid."
+
+      - name: Create unsigned WGT archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cd "$GITHUB_WORKSPACE"
+          zip -r dist/PSP-TV-Port-0.1.0-UNSIGNED.wgt \
+            config.xml index.html css js
+          unzip -t dist/PSP-TV-Port-0.1.0-UNSIGNED.wgt
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PSP-TV-Port-0.1.0-UNSIGNED
+          path: dist/PSP-TV-Port-0.1.0-UNSIGNED.wgt
+          if-no-files-found: error
+          retention-days: 14
