@@ -46,6 +46,11 @@ jobs:
           grep -q 'filesystem.read' config.xml
           grep -q 'externalstorage' config.xml
           grep -q '<tizen:service' config.xml
+          grep -q 'application.launch' config.xml
+          grep -q 'web.service' config.xml
+          grep -q 'startStandaloneService' js/app.js
+          grep -q 'module.exports.onStart' tizen-service.js
+          grep -q 'module.exports.onStop' tizen-service.js
           echo "Required project files and JavaScript syntax are valid."
 
       - name: Create WGT archive
