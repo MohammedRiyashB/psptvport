@@ -13,7 +13,7 @@
     "node": ">=18.17"
   },
   "dependencies": {
-    "adm-zip": "^0.5.16",
+    "adm-zip": "^0.6.1",
     "express": "^4.21.2",
     "adbhost": "^0.0.2"
   }
