@@ -2,10 +2,12 @@ name: Check PSP TV Port TizenBrew module
 
 on:
   push:
-    branches: [ppsspp-tizen-wifi-controller]
+    branches: [main, ppsspp-tizen-wifi-controller]
     paths:
       - "tizen-service.js"
       - "js/app.js"
+      - "js/service-diagnostics.js"
+      - "index.html"
       - "package.json"
       - ".github/workflows/check-module.yml"
   workflow_dispatch:
@@ -27,6 +29,7 @@ jobs:
         run: |
           node --check tizen-service.js
           node --check js/app.js
+          node --check js/service-diagnostics.js
           node -e "JSON.parse(require('fs').readFileSync('package.json', 'utf8'))"
       - name: Verify service starts inside a TizenBrew-like VM sandbox
         run: |
