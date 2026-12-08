@@ -85,23 +85,31 @@ jobs:
           printf '%s' "$DISTRIBUTOR_P12_BASE64" | tr -d '[:space:]' | base64 --decode > "$PROFILE_DIR/distributor.p12"
           chmod 600 "$PROFILE_DIR/author.p12" "$PROFILE_DIR/distributor.p12"
 
-          verify_p12() {
-            local file="$1"
-            local password_env="$2"
-            if openssl pkcs12 -in "$file" -noout -passin "env:$password_env" >/dev/null 2>&1; then
-              return 0
+          # The uploaded Samsung P12 files may use PKCS#12 encryption
+          # algorithms that the current Tizen CLI cannot decode. Re-wrap
+          # the same private keys and certificates using 3DES/SHA-1,
+          # preserving the original certificate identities and passwords.
+          normalize_p12() {
+            local source="$1"
+            local target="$2"
+            local password_env="$3"
+            local pem="${target%.p12}.private.pem"
+            if ! openssl pkcs12 -in "$source" -nodes -passin "env:$password_env" -out "$pem" 2>/dev/null; then
+              openssl pkcs12 -legacy -in "$source" -nodes -passin "env:$password_env" -out "$pem"
             fi
-            openssl pkcs12 -legacy -in "$file" -noout -passin "env:$password_env" >/dev/null 2>&1
+            chmod 600 "$pem"
+            openssl pkcs12 -export -in "$pem" -out "$target" \\
+              -passout "env:$password_env" \\
+              -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1
+            rm -f "$pem"
+            chmod 600 "$target"
+            openssl pkcs12 -in "$target" -noout -passin "env:$password_env"
           }
 
-          verify_p12 "$PROFILE_DIR/author.p12" AUTHOR_P12_PASSWORD || {
-            echo "::error::Author certificate/password check failed."
-            exit 1
-          }
-          verify_p12 "$PROFILE_DIR/distributor.p12" DISTRIBUTOR_P12_PASSWORD || {
-            echo "::error::Distributor certificate/password check failed."
-            exit 1
-          }
+          normalize_p12 "$PROFILE_DIR/author.p12" "$PROFILE_DIR/author-tizen.p12" AUTHOR_P12_PASSWORD
+          normalize_p12 "$PROFILE_DIR/distributor.p12" "$PROFILE_DIR/distributor-tizen.p12" DISTRIBUTOR_P12_PASSWORD
+          mv "$PROFILE_DIR/author-tizen.p12" "$PROFILE_DIR/author.p12"
+          mv "$PROFILE_DIR/distributor-tizen.p12" "$PROFILE_DIR/distributor.p12"
 
           CA_CERT="$RUNNER_TEMP/tizen-agent-skills/tizen-sdk-skills/common/assets/samsung-tv-ca/vd_tizen_dev_public2.crt"
           test -s "$CA_CERT"
