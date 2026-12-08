@@ -1,8 +1,8 @@
 'use strict';
 
 const express = require('express');
-const { execFile } = require('node:child_process');
-const { promisify } = require('node:util');
+const adbhost = require('adbhost');
+const AdbPacket = require('adbhost/lib/packet.js');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -11,10 +11,8 @@ const crypto = require('node:crypto');
 const { X509Certificate } = require('node:crypto');
 const AdmZip = require('adm-zip');
 
-const execFileAsync = promisify(execFile);
 const app = express();
 const PORT = Number(process.env.PORT || 8795);
-const SDB = process.env.SDB_PATH || 'sdb';
 const TMP = path.join(os.tmpdir(), 'psp-tv-installer');
 const MAX_WGT = 300 * 1024 * 1024;
 const SDB_PORT = 26101;
@@ -23,6 +21,7 @@ const PACKAGE_ASSET = 'PSP-TV-Port-0.2.5-SIGNED.wgt';
 const CHECKSUM_ASSET = PACKAGE_ASSET + '.sha256';
 const TARGET_MODEL = 'Samsung UA32T4310BKXXL';
 const TARGET_TIZEN = 'Tizen 5.5';
+const commands = AdbPacket.commands;
 
 app.disable('x-powered-by');
 app.use(express.json({ limit: '16kb' }));
@@ -41,6 +40,7 @@ const state = {
 };
 let discoveryPromise = null;
 let releasePromise = null;
+let deviceConnection = null;
 
 function ipToInt(ip) {
   return ip.split('.').reduce((n, octet) => ((n << 8) | Number(octet)) >>> 0, 0);
@@ -101,7 +101,8 @@ function parseDuid(output) {
 
 function extractAppId(xml) {
   const match = String(xml || '').match(/<tizen:application\b[^>]*\bid\s*=\s*["']([^"']+)["']/i);
-  return match ? match[1] : null;
+  if (!match || !/^[A-Za-z0-9_.-]{3,128}$/.test(match[1])) return null;
+  return match[1];
 }
 
 function probeTcp(host, port = SDB_PORT, timeoutMs = 350) {
@@ -135,71 +136,181 @@ async function mapLimit(items, limit, worker) {
   return results;
 }
 
-async function runSdb(args, timeout = 30000) {
-  try {
-    const result = await execFileAsync(SDB, args, { timeout, maxBuffer: 8 * 1024 * 1024, windowsHide: true });
-    return (result.stdout || '') + (result.stderr || '');
-  } catch (error) {
-    if (error.code === 'ENOENT') {
-      throw new Error('SDB CLI not found. A real Samsung SDB executable must be available in Termux PATH or SDB_PATH.');
+function closeConnection(client) {
+  if (!client) return;
+  try { client._stream?.destroy(); } catch (_) {}
+}
+
+function connectToTv(host, timeoutMs = 8000) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const client = adbhost.createConnection({ host, port: SDB_PORT });
+    const timer = setTimeout(() => finish(new Error('Samsung SDB handshake timed out.')), timeoutMs);
+
+    function finish(error) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      client.removeListener('connect', onConnect);
+      client._stream.removeListener('error', onError);
+      client._stream.removeListener('close', onClose);
+      if (error) {
+        closeConnection(client);
+        reject(error);
+      } else {
+        resolve(client);
+      }
     }
-    const output = ((error.stderr || '') + (error.stdout || '')).trim();
-    throw new Error(output || error.message || 'SDB command failed.');
+    function onConnect() { finish(); }
+    function onError(error) { finish(new Error(error.message || 'SDB socket connection failed.')); }
+    function onClose() { finish(new Error('TV closed the SDB connection during handshake.')); }
+
+    client.once('connect', onConnect);
+    client._stream.once('error', onError);
+    client._stream.once('close', onClose);
+  });
+}
+
+function runRemoteCommand(client, command, timeoutMs = 15000) {
+  return new Promise((resolve, reject) => {
+    const stream = client.createStream('shell:0 ' + command);
+    const chunks = [];
+    let settled = false;
+    const timer = setTimeout(() => finish(new Error('TV command timed out: ' + command)), timeoutMs);
+
+    function finish(error) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      stream.removeListener('data', onData);
+      stream.removeListener('error', onError);
+      stream.removeListener('end', onEnd);
+      stream.removeListener('close', onClose);
+      if (error) reject(error);
+      else resolve(Buffer.concat(chunks).toString('utf8').trim());
+    }
+    function onData(chunk) { chunks.push(Buffer.from(chunk)); }
+    function onError(error) { finish(new Error('TV command failed: ' + error.message)); }
+    function onEnd() { finish(); }
+    function onClose() { finish(); }
+
+    stream.on('data', onData);
+    stream.once('error', onError);
+    stream.once('end', onEnd);
+    stream.once('close', onClose);
+  });
+}
+
+async function waitForRemoteStream(stream, timeoutMs = 6000) {
+  const started = Date.now();
+  while (stream.remoteId() === -1) {
+    if (Date.now() - started > timeoutMs) throw new Error('TV did not open the package transfer stream.');
+    await new Promise(resolve => setTimeout(resolve, 10));
   }
 }
 
-async function getDeviceDuid(serial) {
-  const output = await runSdb(['-s', serial, 'shell', '0', 'getduid'], 15000);
+async function pushFile(client, remotePath, data) {
+  const sync = client.createStream('sync:');
+  await waitForRemoteStream(sync);
+  const localId = sync.localId();
+  const remoteId = sync.remoteId();
+  const writePacket = payload => client._writePacket(commands.WRTE, localId, remoteId, payload);
+
+  const pathBuffer = Buffer.from(remotePath, 'utf8');
+  const statHeader = Buffer.alloc(8);
+  statHeader.write('STAT', 0, 'ascii');
+  statHeader.writeUInt32LE(pathBuffer.length, 4);
+  writePacket(statHeader);
+  writePacket(pathBuffer);
+
+  const sendPath = Buffer.from(remotePath + ',33188', 'utf8');
+  const sendHeader = Buffer.alloc(8);
+  sendHeader.write('SEND', 0, 'ascii');
+  sendHeader.writeUInt32LE(sendPath.length, 4);
+  writePacket(sendHeader);
+  writePacket(sendPath);
+
+  const chunkSize = 1420;
+  for (let offset = 0; offset < data.length; offset += chunkSize) {
+    const chunk = data.subarray(offset, Math.min(offset + chunkSize, data.length));
+    const frame = Buffer.allocUnsafe(8 + chunk.length);
+    frame.write('DATA', 0, 'ascii');
+    frame.writeUInt32LE(chunk.length, 4);
+    chunk.copy(frame, 8);
+    writePacket(frame);
+    if (client._stream.writableLength > 1024 * 1024) {
+      await new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => reject(new Error('TV package transfer stalled.')), 30000);
+        client._stream.once('drain', () => { clearTimeout(timeout); resolve(); });
+        client._stream.once('error', error => { clearTimeout(timeout); reject(error); });
+      });
+    }
+  }
+
+  const done = Buffer.alloc(8);
+  done.write('DONE', 0, 'ascii');
+  done.writeUInt32LE(Math.floor(Date.now() / 1000), 4);
+  writePacket(done);
+
+  const quit = Buffer.alloc(8);
+  quit.write('QUIT', 0, 'ascii');
+  writePacket(quit);
+  await new Promise(resolve => setTimeout(resolve, 350));
+}
+
+async function getDeviceDuid(client) {
+  const output = await runRemoteCommand(client, 'getduid', 12000);
   const duid = parseDuid(output);
-  if (!duid) throw new Error('TV connected, but its DUID could not be read. Check Developer Mode and the TV authorization prompt.');
+  if (!duid) throw new Error('TV connected, but its DUID could not be read. Check that Developer Mode is enabled and this phone is authorized.');
   return duid;
 }
 
 async function discoverTv(force = false) {
-  if (!force && state.device && Date.now() - state.deviceCheckedAt < 45000) return state.device;
+  if (!force && state.device && deviceConnection && !deviceConnection._stream.destroyed && Date.now() - state.deviceCheckedAt < 45000) return state.device;
   if (discoveryPromise) return discoveryPromise;
 
   discoveryPromise = (async () => {
     state.discovery = 'scanning';
-    state.discoveryMessage = 'Checking connected SDB devices…';
+    state.discoveryMessage = 'Scanning for your Samsung TV…';
+    const previous = deviceConnection;
+    deviceConnection = null;
+    closeConnection(previous);
+    state.device = null;
+    state.duid = null;
+
     try {
-      const current = parseDevices(await runSdb(['devices']));
-      let serial = current[0]?.serial || null;
-
-      if (!serial) {
-        state.discoveryMessage = 'Scanning the phone’s local Wi-Fi subnet for Samsung TV Developer Mode…';
-        const subnets = localSubnets();
-        const groups = await Promise.all(subnets.map(hosts => mapLimit(hosts, 48, async host => await probeTcp(host) ? host : null)));
-        const candidates = [...new Set(groups.flat().filter(Boolean))];
-        for (const host of candidates) {
-          try {
-            await runSdb(['connect', host + ':' + SDB_PORT], 12000);
-            const connected = parseDevices(await runSdb(['devices']));
-            const match = connected.find(item => item.serial.startsWith(host + ':')) || connected[0];
-            if (match) { serial = match.serial; break; }
-          } catch (_) {
-            // Try the next responding SDB endpoint.
-          }
-        }
-      }
-
-      if (!serial) {
-        state.device = null;
-        state.duid = null;
+      const subnets = localSubnets();
+      const groups = await Promise.all(subnets.map(hosts => mapLimit(hosts, 48, async host => await probeTcp(host) ? host : null)));
+      const candidates = [...new Set(groups.flat().filter(Boolean))];
+      if (!candidates.length) {
         state.discovery = 'not-found';
-        state.discoveryMessage = 'No Samsung TV found. Keep the TV and phone on the same Wi-Fi, enable Developer Mode, set the phone as Host PC, then restart the TV.';
+        state.discoveryMessage = 'No Samsung TV found. Keep the TV and phone on the same Wi-Fi, enable Developer Mode, set this phone as Host PC, then restart the TV.';
         state.deviceCheckedAt = Date.now();
         return null;
       }
 
-      state.discoveryMessage = 'TV detected. Reading its device identity…';
-      const duid = await getDeviceDuid(serial);
-      state.device = { serial, model: TARGET_MODEL, platform: TARGET_TIZEN };
-      state.duid = duid;
-      state.discovery = 'ready';
-      state.discoveryMessage = 'Samsung TV connected and device identity verified.';
+      state.discoveryMessage = 'Samsung SDB endpoint found. Checking the TV identity…';
+      for (const host of candidates) {
+        let client = null;
+        try {
+          client = await connectToTv(host);
+          const duid = await getDeviceDuid(client);
+          deviceConnection = client;
+          state.device = { serial: host + ':' + SDB_PORT, model: TARGET_MODEL, platform: TARGET_TIZEN };
+          state.duid = duid;
+          state.discovery = 'ready';
+          state.discoveryMessage = 'Samsung TV connected and device identity verified.';
+          state.deviceCheckedAt = Date.now();
+          return state.device;
+        } catch (_) {
+          closeConnection(client);
+        }
+      }
+
+      state.discovery = 'not-found';
+      state.discoveryMessage = 'A device answered on the SDB port, but it did not identify itself as an authorized Samsung TV. Check TV Developer Mode and host authorization.';
       state.deviceCheckedAt = Date.now();
-      return state.device;
+      return null;
     } catch (error) {
       state.device = null;
       state.duid = null;
@@ -225,7 +336,7 @@ async function fetchRelease(force = false) {
       headers: { 'Accept': 'application/vnd.github+json', 'User-Agent': 'PSP-TV-Installer/1.0' },
       signal: AbortSignal.timeout(15000),
     });
-    if (!response.ok) throw new Error(response.status === 404 ? 'The first signed TV build has not been published yet.' : 'Could not check the signed TV build (GitHub HTTP ' + response.status + ').');
+    if (!response.ok) throw new Error(response.status === 404 ? 'The signed TV app release has not been published yet.' : 'Could not check the signed TV app (GitHub HTTP ' + response.status + ').');
     const release = await response.json();
     const packageAsset = (release.assets || []).find(asset => asset.name === PACKAGE_ASSET);
     const checksumAsset = (release.assets || []).find(asset => asset.name === CHECKSUM_ASSET);
@@ -277,7 +388,7 @@ function verifySignedWgt(buffer, expectedDuid) {
 
   const xml = configEntry.getData().toString('utf8');
   const appId = extractAppId(xml);
-  if (!appId) throw new Error('Could not read the Tizen application ID from config.xml.');
+  if (!appId) throw new Error('Could not read a valid Tizen application ID from config.xml.');
 
   const signatureXml = distributorSignature.getData().toString('utf8');
   const certMatches = [...signatureXml.matchAll(/<X509Certificate\b[^>]*>([\s\S]*?)<\/X509Certificate>/gi)];
@@ -289,7 +400,7 @@ function verifySignedWgt(buffer, expectedDuid) {
       const sans = cert.subjectAltName || '';
       for (const duid of sans.match(/2\.0#[A-Z0-9]{8,}/gi) || []) embeddedDuids.add(duid.toUpperCase());
     } catch (_) {
-      // Ignore unrelated chain entries that cannot be parsed as a leaf certificate.
+      // Ignore unrelated chain entries that cannot be parsed.
     }
   }
   if (!embeddedDuids.size) throw new Error('The distributor certificate has no readable Samsung TV DUID.');
@@ -310,7 +421,7 @@ async function performInstall() {
   state.install = { running: true, done: false, percent: 2, stage: 'device', message: 'Rechecking the Samsung TV connection…' };
   try {
     const device = await discoverTv(true);
-    if (!device || !state.duid) throw new Error(state.discoveryMessage || 'Samsung TV not found.');
+    if (!device || !state.duid || !deviceConnection) throw new Error(state.discoveryMessage || 'Samsung TV not found.');
     setInstall(12, 'release', 'Checking the latest signed PSP TV Port build…');
     const release = await fetchRelease(true);
 
@@ -333,23 +444,24 @@ async function performInstall() {
     try {
       await fs.writeFile(localPath, wgt, { mode: 0o600 });
       setInstall(54, 'transfer', 'Sending the verified WGT to your TV…');
-      await runSdb(['-s', device.serial, 'shell', '0', 'mkdir', '-p', '/home/owner/share/tmp/sdk_tools'], 15000);
-      await runSdb(['-s', device.serial, 'push', localPath, remotePath], 180000);
-      setInstall(76, 'install', 'TV accepted the package transfer. Running the Tizen installer…');
-      const output = await runSdb(['-s', device.serial, 'shell', '0', 'vd_appinstall', validated.appId, remotePath], 180000);
+      await runRemoteCommand(deviceConnection, 'mkdir -p /home/owner/share/tmp/sdk_tools', 12000);
+      await pushFile(deviceConnection, remotePath, wgt);
+      setInstall(76, 'install', 'TV received the package. Running its Tizen installer…');
+      const output = await runRemoteCommand(deviceConnection, 'vd_appinstall ' + validated.appId + ' ' + remotePath, 180000);
       if (!/spend time|success(?:fully)?|install(?:ation)? completed|installed/i.test(output) || /install failed|error\s*\[/i.test(output)) {
-        throw new Error('The TV did not confirm installation. ' + output.trim());
+        throw new Error('The TV did not confirm installation. ' + output);
       }
       state.install = {
         running: false, done: true, success: true, percent: 100, stage: 'complete',
         message: 'PSP TV Port ' + validated.version + ' was installed. Open it from the TV Apps screen.',
-        appId: validated.appId,
-        version: validated.version,
-        output: output.trim(),
+        appId: validated.appId, version: validated.version, output,
       };
       return state.install;
     } finally {
       await fs.rm(localPath, { force: true }).catch(() => {});
+      if (deviceConnection && !deviceConnection._stream.destroyed) {
+        await runRemoteCommand(deviceConnection, 'rm -f ' + remotePath, 10000).catch(() => {});
+      }
     }
   } catch (error) {
     state.install = { running: false, done: true, success: false, percent: 0, stage: 'error', message: error.message };
@@ -373,15 +485,10 @@ function publicStatus() {
 
 app.get('/', (_req, res) => res.redirect('/psp-installer'));
 app.get('/psp-installer', (_req, res) => res.sendFile(path.join(__dirname, 'ui', 'index.html')));
-
 app.get('/api/status', async (_req, res) => {
-  await Promise.all([
-    discoverTv(false),
-    fetchRelease(false).catch(() => null),
-  ]);
+  await Promise.all([discoverTv(false), fetchRelease(false).catch(() => null)]);
   res.json({ ok: true, ...publicStatus() });
 });
-
 app.post('/api/install', async (_req, res) => {
   if (state.install.running) return res.status(409).json({ ok: false, error: 'Installation is already running.' });
   try {
@@ -391,7 +498,6 @@ app.post('/api/install', async (_req, res) => {
     res.status(500).json({ ok: false, error: error.message, install: state.install });
   }
 });
-
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'psp-tv-installer', version: '1.0.0' }));
 
 if (require.main === module) {
@@ -400,9 +506,8 @@ if (require.main === module) {
     console.log('  PSP TV INSTALLER');
     console.log('  Local URL: http://127.0.0.1:' + PORT + '/psp-installer');
     console.log('  Target: ' + TARGET_MODEL + ' · ' + TARGET_TIZEN);
-    console.log('  SDB: ' + SDB);
+    console.log('  Transport: direct SDB over TCP ' + SDB_PORT + ' via adbhost');
     console.log('');
   });
 }
-
 module.exports = { parseDevices, parseDuid, extractAppId, localSubnets, verifySignedWgt };
