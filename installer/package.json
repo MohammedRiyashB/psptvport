@@ -1,10 +1,20 @@
 {
-  "name": "psp-tv-port-installer",
-  "version": "0.1.0",
+  "name": "psp-tv-installer",
+  "version": "1.0.0",
   "private": true,
-  "description": "Local Tizen SDB installer for PSP-TV-Port",
+  "description": "Single-action Samsung Tizen TV installer for PSP TV Port",
   "main": "server.js",
-  "scripts": { "start": "node server.js", "check": "node --check server.js" },
-  "engines": { "node": ">=18" },
-  "dependencies": { "adm-zip": "^0.5.16", "express": "^4.21.2" }
+  "scripts": {
+    "start": "node server.js",
+    "check": "node --check server.js && node --check ui/app.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18.17"
+  },
+  "dependencies": {
+    "adm-zip": "^0.6.1",
+    "express": "^4.21.2",
+    "adbhost": "^0.0.2"
+  }
 }

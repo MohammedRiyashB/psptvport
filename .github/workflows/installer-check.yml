@@ -2,7 +2,7 @@ name: Validate PSP-TV-Port Installer
 
 on:
   push:
-    branches: [main, "feature/psp-tv-port-installer"]
+    branches: [main, "feature/psp-tv-port-installer", "feature/ppsspp-inspired-auto-installer"]
     paths:
       - "installer/**"
       - ".github/workflows/installer-check.yml"
@@ -24,3 +24,4 @@ jobs:
           node-version: 20
       - run: npm install
       - run: npm run check
+      - run: npm test
