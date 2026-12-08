@@ -8,11 +8,11 @@ This repository contains an experimental standalone Tizen WGT and a TizenBrew we
 
 A TizenBrew web module cannot add Tizen privileges to the already-installed TizenBrew host application. The TizenBrew host manifest currently does not declare filesystem.read or externalstorage, so its module service cannot be relied on to enumerate a USB drive.
 
-For USB support, install the standalone WGT built by this repository. Its own config.xml declares filesystem.read, externalstorage, internet and Samsung public network privileges. The WGT also declares its own Tizen service (tizen-service.js) so the HTTP bridge runs in the app service context. The WGT produced by GitHub Actions is unsigned; it must be signed with the user's own Tizen author/distributor certificate before installation. Do not upload private signing keys to this repository.
+For USB support, install the standalone WGT built by this repository. Its own config.xml declares filesystem.read, externalstorage, internet and Samsung public network privileges. The WGT also declares its own Tizen service (tizen-service.js) so the HTTP bridge runs in the app service context. The GitHub Actions workflow signs the WGT using the existing Samsung author/distributor certificates supplied as encrypted Actions secrets. Linux signing runs inside a temporary unlocked Secret Service keyring because Tizen stores certificate-password references there. Never commit `.p12`, `.pwd`, `profiles.xml`, private keys, or passwords to this public repository.
 
 ## Standalone WGT build
 
-GitHub Actions workflow Build and publish PSP TV Port WGT creates PSP-TV-Port-0.2.5-UNSIGNED.wgt. It includes the web app, service script and privilege manifest. Packaging and XML/JavaScript validation do not prove installation or USB access on the actual TV. The signed package still needs a real-TV test.
+GitHub Actions workflow Build and sign PSP TV Port WGT creates the `PSP-TV-Port-0.2.5-SIGNED.wgt` artifact after XML/JavaScript validation, certificate checks, Tizen signing, and signature-file verification. A successful CI signature does not prove installation or USB access on the actual TV; the artifact still needs a real-TV test.
 
 ## USB library
 
