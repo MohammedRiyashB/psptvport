@@ -18,6 +18,7 @@
   var lastPadState = "";
   var bridgeRetryTimer = null;
   var bridgeReady = false;
+  var serviceLaunchAttempted = false;
 
   var scanBtn = document.getElementById("scanBtn");
   var refreshBtn = document.getElementById("refreshBtn");
@@ -86,6 +87,44 @@
     if (controllerPollTimer) window.clearInterval(controllerPollTimer);
     pollControllerBridge();
     controllerPollTimer = window.setInterval(pollControllerBridge, 100);
+  }
+
+  function startStandaloneService() {
+    if (serviceLaunchAttempted) return;
+    serviceLaunchAttempted = true;
+    if (!window.tizen || !window.tizen.application ||
+        typeof window.tizen.application.launchAppControl !== "function" ||
+        typeof window.tizen.ApplicationControl !== "function" ||
+        typeof window.tizen.ApplicationControlData !== "function") {
+      return;
+    }
+    try {
+      var request = new window.tizen.ApplicationControl(
+        "http://tizen.org/appcontrol/operation/pick",
+        null,
+        "image/jpeg",
+        null,
+        [new window.tizen.ApplicationControlData("caller", ["PSPTVPort"])]
+      );
+      window.tizen.application.launchAppControl(
+        request,
+        "psptvprt01.PSPTVService",
+        function () {
+          setStatus("TV service launch requested…", "warning");
+        },
+        function (error) {
+          serviceLaunchAttempted = false;
+          var message = error && error.message ? error.message : String(error || "Unknown error");
+          setStatus("TV service launch failed", "warning");
+          showToast("TV service launch failed: " + message);
+        },
+        null
+      );
+    } catch (error) {
+      serviceLaunchAttempted = false;
+      setStatus("TV service launch failed", "warning");
+      showToast("TV service launch failed: " + (error.message || String(error)));
+    }
   }
 
   function connectBridge() {
@@ -538,6 +577,7 @@
   window.addEventListener("load", function () {
     window.setTimeout(function () {
       scanBtn.focus();
+      startStandaloneService();
       connectBridge();
       window.setInterval(pollUSBGamepad, 40);
     }, 250);
