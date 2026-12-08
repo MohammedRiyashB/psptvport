@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PSP-TV-Port Installer</title><link rel="stylesheet" href="/style.css">
+</head>
+<body><main class="shell">
+<header><div class="mark">PSP</div><div><h1>PSP-TV-Port Installer</h1><p>Connect your Samsung Tizen TV and install the signed WGT.</p></div></header>
+<section class="panel"><div class="row"><h2>1. Connect TV</h2><button id="refresh">Refresh devices</button></div>
+<div class="row"><select id="devices"><option value="">Select detected TV</option></select><button id="connect" class="primary">Connect</button></div>
+<p id="deviceStatus" class="muted">Waiting for SDB device…</p><p id="duid" class="mono"></p></section>
+<section class="panel"><h2>2. Install PSP-TV-Port</h2><p class="muted">Choose a Samsung-signed .wgt package. The installer transfers it through SDB and invokes the TV package installer.</p>
+<input id="wgt" type="file" accept=".wgt"><button id="install" class="primary wide">Install WGT</button><p id="result" role="status" class="muted"></p></section>
+<footer>Local installer · Tizen Developer Mode and SDB authorization required</footer>
+</main><script src="/app.js"></script></body></html>
