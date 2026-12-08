@@ -29,10 +29,14 @@
         return response.json();
       })
       .then(function (data) {
-        if (!data.filesystemApiAvailable) {
-          display("HTTP service is RUNNING. USB API is NOT available in this TizenBrew module. Open the standalone signed WGT build to give this app its own filesystem.read + externalstorage privileges.", "bad");
+        var pageFilesystem = !!(window.tizen && window.tizen.filesystem &&
+          typeof window.tizen.filesystem.listStorages === "function");
+        if (pageFilesystem) {
+          display("HTTP service is RUNNING and this standalone app page has Tizen filesystem access. USB scan can test your drive.", "ok");
+        } else if (data.filesystemApiAvailable) {
+          display("HTTP service and service-side Tizen filesystem API are RUNNING. USB scan can test your drive.", "ok");
         } else {
-          display("HTTP service is RUNNING and Tizen filesystem API is available. USB scan can now test your drive.", "ok");
+          display("HTTP service is RUNNING, but this TizenBrew module has no filesystem privileges. Use the standalone signed WGT for USB access.", "bad");
         }
       })
       .catch(function () {
