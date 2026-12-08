@@ -1,0 +1,10 @@
+{
+  "name": "psp-tv-port-installer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local Tizen SDB installer for PSP-TV-Port",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "check": "node --check server.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "adm-zip": "^0.5.16", "express": "^4.21.2" }
+}

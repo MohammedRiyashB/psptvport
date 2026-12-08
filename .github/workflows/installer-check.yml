@@ -1,0 +1,26 @@
+name: Validate PSP-TV-Port Installer
+
+on:
+  push:
+    branches: [main, "feature/psp-tv-port-installer"]
+    paths:
+      - "installer/**"
+      - ".github/workflows/installer-check.yml"
+  pull_request:
+    paths:
+      - "installer/**"
+      - ".github/workflows/installer-check.yml"
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: installer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - run: npm run check
