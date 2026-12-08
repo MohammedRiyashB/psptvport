@@ -29,7 +29,7 @@
       <div class="hero-copy">
         <p class="eyebrow">SAMSUNG TIZEN TV • OFFLINE-FIRST</p>
         <h1>Your PSP library.<br><span>On the big screen.</span></h1>
-        <p class="hero-description">Browse PSP game files from a connected USB drive. This app shell uses local files and does not need an internet connection to open.</p>
+        <p class="hero-description">Browse PSP backups from USB and pair your phone as a local Wi-Fi controller. The PPSSPP runtime is still being ported for this TV.</p>
         <div class="actions">
           <button id="scanBtn" class="primary-button focusable" type="button"><span class="button-icon">↻</span> Scan USB</button>
           <button id="refreshBtn" class="secondary-button focusable" type="button">Refresh library</button>
@@ -45,7 +45,9 @@
     <section class="status-strip" aria-label="Device status">
       <div class="status-item"><span class="status-label">USB STORAGE</span><strong id="usbName">Not scanned</strong></div>
       <div class="status-item"><span class="status-label">GAMES FOUND</span><strong id="gameCount">0</strong></div>
-      <div class="status-item"><span class="status-label">EMULATOR CORE</span><strong class="pending-value">Not connected yet</strong></div>
+      <div class="status-item"><span class="status-label">EMULATOR CORE</span><strong id="coreStatus" class="pending-value">PPSSPP port pending</strong></div>
+      <div class="status-item"><span class="status-label">PHONE CONTROLLER</span><strong id="phoneUrl">Waiting for TV service</strong></div>
+      <div class="status-item"><span class="status-label">PAIR PIN</span><strong id="phonePin">------</strong></div>
     </section>
 
     <section class="library-section">
@@ -63,7 +65,7 @@
     </section>
 
     <footer class="footer">
-      <span>PSP TV PORT <span class="footer-version">v0.1.1 • DEVELOPMENT BUILD</span></span>
+      <span>PSP TV PORT <span class="footer-version">v0.2.0 • EXPERIMENTAL BUILD</span></span>
       <span class="footer-hint">TV REMOTE: ARROWS TO MOVE · OK TO SELECT</span>
     </footer>
   </main>
