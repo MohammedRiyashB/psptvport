@@ -61,6 +61,7 @@ The server sends the 20-byte little-endian RetroArch remote message: player/user
 ## Important limits and troubleshooting
 
 - UDP is fire-and-forget: it has no connection handshake or acknowledgement. **TARGET SET** means the phone has selected the TV address and ports; it does not prove the TV received a packet. Test a button while a game is running.
+- To confirm receipt on the TV, open **Information → Input Information** after pressing a phone button. The Network RetroPad User 1 entry should show that it has heard from the phone and show the sender address; the listening port should be `55400`.
 - If buttons do not work, check the correct TV IP, the shared hotspot, Network RetroPad ON, and User 1 receiver ON. Also verify the Base Port shown on the page matches the TV.
 - The Menu button uses Network Commands, not the RetroPad UDP port. If only the Menu button fails, check Network Commands ON and its UDP port.
 - This controller currently sends physical RetroPad buttons only. Nintendo DS touchscreen/stylus coordinates and analog-stick gestures are not implemented in this build.
