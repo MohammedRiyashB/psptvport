@@ -2,121 +2,176 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#0b1020">
-<title>RetroArch Phone Controller</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0a1020">
+<title>DS Link Controller</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#0b1020;color:#f4f7ff;font-family:system-ui,Arial,sans-serif;touch-action:pan-y}
-.wrap{max-width:620px;margin:auto;padding:16px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px}
-h1{font-size:20px;margin:0}.pill{font-size:12px;color:#9cb4ce}.connect{display:flex;gap:8px;margin-top:15px}
-input,select{min-width:0;flex:1;padding:12px;border:1px solid #35445d;border-radius:10px;background:#162238;color:#fff;font-size:16px}
-.connect button{padding:12px 16px;border:0;border-radius:10px;background:#6be0bd;color:#071a17;font-weight:900}
-.note{font-size:12px;line-height:1.5;color:#a7b5ca;margin:12px 0}.pad{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:center;margin-top:20px}
-.dpad{display:grid;grid-template-columns:repeat(3,minmax(48px,66px));grid-template-rows:repeat(3,58px);gap:5px;justify-content:start}
-.face{display:grid;grid-template-columns:repeat(2,minmax(50px,66px));grid-template-rows:repeat(2,60px);gap:9px;justify-content:end;transform:rotate(8deg)}
-.key{border:0;border-radius:15px;background:#20324d;color:#fff;font-weight:900;font-size:19px;box-shadow:0 3px 0 #111b2a;touch-action:none;user-select:none;-webkit-user-select:none}
-.key:active,.key.down{background:#69dabb;color:#071a17;transform:translateY(2px)}
-.dpad .up{grid-column:2}.dpad .left{grid-column:1;grid-row:2}.dpad .mid{grid-column:2;grid-row:2;background:#142239;font-size:11px}.dpad .right{grid-column:3;grid-row:2}.dpad .down{grid-column:2;grid-row:3}
-.face .key{border-radius:50%;font-size:18px}.meta{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:24px}
-.meta .key{height:48px;font-size:13px}.menu{margin-top:10px;width:100%;height:42px;font-size:12px}
-.foot{font-size:11px;line-height:1.5;color:#8193ac;margin-top:18px}.good{color:#75e4c2}.bad{color:#ffb7a9}
-@media(max-width:390px){.wrap{padding:12px}.pad{gap:6px}.dpad{grid-template-columns:repeat(3,52px);grid-template-rows:repeat(3,52px)}.face{grid-template-columns:repeat(2,52px);grid-template-rows:repeat(2,52px);gap:6px}.meta{gap:5px}}
+:root{color-scheme:dark;--bg:#0a1020;--line:#2b3a55;--ink:#f5f7ff;--muted:#91a1ba;--mint:#6ee7c0;--cyan:#7ecbff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:radial-gradient(ellipse at 50% -15%,#1b3152 0%,#101a2e 42%,var(--bg) 78%);color:var(--ink);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;overscroll-behavior:none}
+body{touch-action:pan-y}button,input{font:inherit}button{color:inherit}
+.app{width:min(100%,620px);margin:auto;padding:calc(14px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom))}
+.head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.brand{display:flex;align-items:center;gap:11px;min-width:0}
+.brand-mark{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;background:linear-gradient(145deg,#263d5d,#101a2b);border:1px solid #425979;box-shadow:inset 0 1px 0 #ffffff1a,0 8px 22px #0004;font-size:23px}
+h1{font-size:17px;line-height:1.15;letter-spacing:.07em;margin:0;font-weight:900}
+.sub{font-size:10px;color:var(--muted);letter-spacing:.17em;margin-top:4px}
+.state{border:1px solid var(--line);background:#101a2c;padding:7px 10px;border-radius:999px;font-size:10px;letter-spacing:.08em;color:var(--muted);white-space:nowrap}
+.state.good{color:var(--mint);border-color:#326b61;background:#102a2b}.state.wait{color:#ffd58b;border-color:#76603b;background:#2a2418}.state.bad{color:#ff9c9c;border-color:#79434a;background:#2a1b25}
+.connect-card{background:linear-gradient(145deg,#17253c,#111b2e);border:1px solid #334762;border-radius:17px;padding:12px;box-shadow:0 12px 28px #0003}
+.connect-title{display:flex;justify-content:space-between;align-items:center;margin:0 2px 9px;font-size:10px;letter-spacing:.16em;color:#aebdd1;font-weight:800}
+.connect-row{display:flex;gap:8px}
+#tvip{flex:1;min-width:0;background:#091321;border:1px solid #344b67;border-radius:11px;padding:12px;color:#fff;font-size:15px;outline:none;letter-spacing:.04em}
+#tvip:focus{border-color:var(--cyan);box-shadow:0 0 0 2px #7ecbff20}
+#connect{border:0;border-radius:11px;background:linear-gradient(180deg,#80f0ca,#4bcaa7);padding:0 15px;min-width:112px;color:#06251c;font-weight:950;font-size:11px;letter-spacing:.08em;box-shadow:0 3px 0 #277d69;touch-action:manipulation}
+#connect:disabled{opacity:.55}.detail{font-size:11px;line-height:1.45;color:#91a4be;margin:9px 3px 0;min-height:16px}
+.deck{margin-top:16px;padding:16px 13px 14px;border:1px solid #344963;border-radius:25px;background:linear-gradient(155deg,#263a55 0%,#192a42 30%,#101b2e 100%);box-shadow:inset 0 1px 0 #ffffff1e,0 17px 40px #0005;position:relative;overflow:hidden}
+.deck:before{content:"";position:absolute;inset:7px;border:1px solid #ffffff0a;border-radius:19px;pointer-events:none}
+.deck-label{display:flex;align-items:center;justify-content:space-between;margin:0 5px 13px;color:#a6b9d1;font-size:9px;letter-spacing:.19em;font-weight:850}
+.deck-label span:last-child{color:#6ee7c0}
+.shoulders{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin:0 5px 17px}
+.shoulder{height:42px;border-radius:13px;border:1px solid #516985;background:linear-gradient(180deg,#354d6b,#1b2c43);box-shadow:inset 0 1px 0 #ffffff1a,0 4px 0 #091321;color:#edf4ff;font-weight:900;font-size:14px;letter-spacing:.12em;touch-action:none}
+.control-row{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:10px;min-height:176px}
+.dpad{width:156px;height:156px;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);margin:auto;position:relative;filter:drop-shadow(0 5px 5px #0005)}
+.pad-key{border:1px solid #51637b;background:linear-gradient(145deg,#263950,#162438);font-size:21px;font-weight:900;touch-action:none;user-select:none;-webkit-user-select:none;display:grid;place-items:center;min-width:0;min-height:0;box-shadow:inset 0 1px 0 #ffffff13}
+.dpad .up{grid-column:2;grid-row:1;border-radius:12px 12px 4px 4px}.dpad .left{grid-column:1;grid-row:2;border-radius:12px 4px 4px 12px}.dpad .center{grid-column:2;grid-row:2;background:linear-gradient(145deg,#1d2d43,#101c2e);border-color:#394e68;font-size:10px;color:#7f94ae}.dpad .right{grid-column:3;grid-row:2;border-radius:4px 12px 12px 4px}.dpad .down{grid-column:2;grid-row:3;border-radius:4px 4px 12px 12px}
+.face{width:156px;height:156px;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);margin:auto;filter:drop-shadow(0 5px 5px #0005)}
+.face .pad-key{width:49px;height:49px;justify-self:center;align-self:center;border-radius:50%;font-size:17px;color:#101725;border:2px solid #ffffff42;box-shadow:inset 0 2px 3px #ffffff42,0 3px 0 #0a1422}
+.face .x{grid-column:2;grid-row:1;background:linear-gradient(145deg,#a8d8ff,#4e93d2)}.face .y{grid-column:1;grid-row:2;background:linear-gradient(145deg,#ffe99e,#dbad3e)}.face .a{grid-column:3;grid-row:2;background:linear-gradient(145deg,#ffaaa6,#db5d65)}.face .b{grid-column:2;grid-row:3;background:linear-gradient(145deg,#a5efc6,#4cac82)}
+.pad-key.pressed,.shoulder.pressed,.utility.pressed,.menu.pressed{transform:translateY(3px);filter:brightness(1.22);box-shadow:inset 0 2px 8px #0004,0 0 0 2px #7ce7c466}
+.center-controls{display:flex;justify-content:center;gap:12px;margin:17px 0 12px}
+.utility{height:43px;min-width:105px;padding:0 17px;border:1px solid #536a86;border-radius:12px;background:linear-gradient(180deg,#3a526f,#223650);box-shadow:0 3px 0 #091321,inset 0 1px 0 #ffffff1a;font-weight:900;font-size:11px;letter-spacing:.15em;touch-action:none}
+.menu-row{display:flex;justify-content:center}.menu{border:1px solid #3f5e7c;background:linear-gradient(180deg,#1b304a,#122239);color:#bcd3e9;border-radius:999px;padding:10px 23px;font-size:10px;font-weight:900;letter-spacing:.2em;touch-action:none;box-shadow:0 3px 0 #091321}
+.help{font-size:10px;line-height:1.5;color:#71849e;text-align:center;margin:14px 7px 0}.help strong{color:#9cb2ce}
+@media(max-width:370px){.app{padding-left:10px;padding-right:10px}.deck{padding-left:8px;padding-right:8px}.control-row{gap:0}.dpad,.face{width:142px;height:142px}.face .pad-key{width:45px;height:45px}}
+@media(min-width:500px){.deck{padding:20px 32px}.control-row{gap:30px}.dpad,.face{width:170px;height:170px}.face .pad-key{width:54px;height:54px}}
+@media(orientation:landscape) and (max-height:520px){.app{padding-top:8px}.head{margin-bottom:8px}.connect-card{padding:8px}.detail{margin-top:4px}.deck{margin-top:8px;padding:9px 20px}.deck-label{margin-bottom:6px}.shoulders{margin-bottom:8px}.control-row{min-height:130px}.dpad,.face{width:128px;height:128px}.face .pad-key{width:42px;height:42px}.center-controls{margin:8px 0}.utility{height:34px}.help{display:none}}
 </style>
 </head>
 <body>
-<main class="wrap">
-<header class="top"><h1>🎮 RetroArch Controller</h1><span id="state" class="pill">Disconnected</span></header>
-<div class="connect"><input id="tvip" value="10.73.17.198" inputmode="decimal" aria-label="TV IP address" placeholder="TV IP address"><button id="connect">CONNECT</button></div>
-<p id="detail" class="note">One shared RetroPad layout works with your installed RetroArch cores. Keep phone and TV on the same hotspot; choose Allow on the TV if asked.</p>
-<section class="pad">
-<div class="dpad">
-<button class="key up" data-code="KEY_UP">▲</button>
-<button class="key left" data-code="KEY_LEFT">◀</button>
-<button class="key mid" data-code="KEY_0">MENU</button>
-<button class="key right" data-code="KEY_RIGHT">▶</button>
-<button class="key down" data-code="KEY_DOWN">▼</button>
-</div>
-<div class="face">
-<button class="key" data-code="KEY_BLUE">X</button>
-<button class="key" data-code="KEY_RED">A</button>
-<button class="key" data-code="KEY_YELLOW">Y</button>
-<button class="key" data-code="KEY_GREEN">B</button>
-</div>
-</section>
-<div class="meta">
-<button class="key" data-code="KEY_1">L</button>
-<button class="key" data-code="KEY_2" data-repeat="no">SELECT</button>
-<button class="key" data-code="KEY_3">R</button>
-<button class="key" data-code="KEY_ENTER" data-repeat="no">START / OK</button>
-</div>
-<button class="key menu" data-code="KEY_PLAYPAUSE" data-repeat="no">RETROARCH MENU / PLAY-PAUSE</button>
-<p class="foot">This sends Samsung TV remote-key events over local Wi-Fi (not Bluetooth HID). In RetroArch, use Settings → Input → RetroPad Binds → Port 1 Controls to bind the coloured/number keys to A/B/X/Y/L/R/Start/Select. The TV Back key is not assigned because it may exit RetroArch. melonDS touchscreen/stylus is not provided. 3DS is not included because no 3DS core appeared in your current Core Downloader list.</p>
+<main class="app">
+  <header class="head">
+    <div class="brand"><div class="brand-mark" aria-hidden="true">✣</div><div><h1>DS LINK CONTROLLER</h1><div class="sub">RETROARCH · MELONDS · WI-FI</div></div></div>
+    <div id="state" class="state">LOCAL LINK…</div>
+  </header>
+  <section class="connect-card">
+    <div class="connect-title"><span>TV CONNECTION</span><span>NO BLUETOOTH</span></div>
+    <div class="connect-row"><input id="tvip" value="10.73.17.198" inputmode="decimal" aria-label="Samsung TV IP address" placeholder="TV IP address"><button id="connect" disabled>CONNECT TV</button></div>
+    <p id="detail" class="detail">Opening the fast local input channel…</p>
+  </section>
+  <section class="deck" aria-label="Nintendo DS style controls">
+    <div class="deck-label"><span>DUAL-SCREEN GAMEPAD</span><span>● READY TO PLAY</span></div>
+    <div class="shoulders"><button class="shoulder" data-key="KEY_1">L</button><button class="shoulder" data-key="KEY_3">R</button></div>
+    <div class="control-row">
+      <div class="dpad" aria-label="Directional pad">
+        <button class="pad-key up" data-key="KEY_UP" aria-label="Up">▲</button>
+        <button class="pad-key left" data-key="KEY_LEFT" aria-label="Left">◀</button>
+        <div class="pad-key center" aria-hidden="true">DS</div>
+        <button class="pad-key right" data-key="KEY_RIGHT" aria-label="Right">▶</button>
+        <button class="pad-key down" data-key="KEY_DOWN" aria-label="Down">▼</button>
+      </div>
+      <div class="face" aria-label="A B X Y buttons">
+        <button class="pad-key x" data-key="KEY_BLUE" aria-label="X">X</button>
+        <button class="pad-key y" data-key="KEY_YELLOW" aria-label="Y">Y</button>
+        <button class="pad-key a" data-key="KEY_RED" aria-label="A">A</button>
+        <button class="pad-key b" data-key="KEY_GREEN" aria-label="B">B</button>
+      </div>
+    </div>
+    <div class="center-controls"><button class="utility" data-key="KEY_2" data-mode="click">SELECT</button><button class="utility" data-key="KEY_ENTER" data-mode="click">START</button></div>
+    <div class="menu-row"><button class="menu" data-key="KEY_PLAYPAUSE" data-mode="click">RETROARCH MENU</button></div>
+  </section>
+  <p class="help"><strong>Hold:</strong> D-pad / A B X Y / L R &nbsp;·&nbsp; <strong>Tap:</strong> Select / Start / Menu<br>Phone and TV must stay on the same Wi‑Fi hotspot. Open RetroArch → Settings → Input → RetroPad Binds to map TV keys if needed.</p>
 </main>
 <script>
 (function(){
-var state=document.getElementById('state');
+'use strict';
+var stateEl=document.getElementById('state');
 var detail=document.getElementById('detail');
-var busy=false;
-function show(s,d){
-  state.textContent=s;
-  detail.textContent=d;
-  state.className='pill '+(s==='Connected'?'good':s==='Error'?'bad':'');
+var connectButton=document.getElementById('connect');
+var inputSocket=null,localReady=false,retryDelay=300,retryTimer=null;
+var heldControls=new Set();
+
+function showStatus(s,d){
+  stateEl.textContent=s==='connected'?'TV CONNECTED':s==='waiting'?'ALLOW ON TV':s==='connecting'?'CONNECTING…':s==='error'?'TV ERROR':s==='disconnected'?'TV DISCONNECTED':s.toUpperCase();
+  stateEl.className='state '+(s==='connected'?'good':s==='waiting'?'wait':s==='error'?'bad':'');
+  if(d)detail.textContent=d;
+}
+function applyStatus(x){if(x)showStatus(x.state||'disconnected',x.detail||'');}
+function localUrl(){return (location.protocol==='https:'?'wss://':'ws://')+location.host+'/input';}
+function scheduleReconnect(){
+  if(retryTimer)return;
+  retryTimer=setTimeout(function(){retryTimer=null;openLocalChannel();retryDelay=Math.min(2500,retryDelay*1.7);},retryDelay);
+}
+function openLocalChannel(){
+  if(inputSocket&&(inputSocket.readyState===WebSocket.OPEN||inputSocket.readyState===WebSocket.CONNECTING))return;
+  try{inputSocket=new WebSocket(localUrl());}catch(e){scheduleReconnect();return;}
+  inputSocket.onopen=function(){
+    localReady=true;retryDelay=300;connectButton.disabled=false;
+    detail.textContent='Fast phone-to-Termux input channel ready. Connect to the TV once.';
+  };
+  inputSocket.onmessage=function(event){
+    var data;try{data=JSON.parse(event.data);}catch(e){return;}
+    if(data.type==='status')applyStatus(data);
+    else if(data.type==='input-error')detail.textContent=data.error||'Input error';
+  };
+  inputSocket.onerror=function(){};
+  inputSocket.onclose=function(){
+    localReady=false;connectButton.disabled=true;releaseVisuals();
+    showStatus('local link offline','Termux controller server stopped. Restart node server.js.');
+    scheduleReconnect();
+  };
+}
+function sendKey(key,action){
+  if(!localReady||!inputSocket||inputSocket.readyState!==WebSocket.OPEN){
+    detail.textContent='Local link lost. Restart the Termux server.';return false;
+  }
+  inputSocket.send(JSON.stringify({type:'key',key:key,action:action}));return true;
 }
 function post(path,data){
   return fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data||{})})
     .then(function(r){return r.json().then(function(x){if(!r.ok)throw new Error(x.error||'Request failed');return x;});});
 }
-document.getElementById('connect').addEventListener('click',function(){
-  if(busy)return;
-  busy=true;
-  show('Connecting…','Trying the TV. Accept the remote-control popup on the TV if it appears.');
+connectButton.addEventListener('click',function(){
+  if(!localReady||connectButton.disabled)return;
+  connectButton.disabled=true;
+  showStatus('connecting','Connecting to the Samsung TV. Accept the remote-control permission popup if it appears.');
   post('/api/connect',{ip:document.getElementById('tvip').value.trim()})
-    .then(function(x){show('Connected',x.detail||'Phone controller ready.');})
-    .catch(function(e){show('Error',e.message);})
-    .then(function(){busy=false;});
+    .then(applyStatus).catch(function(e){showStatus('error',e.message);})
+    .then(function(){connectButton.disabled=!localReady;});
 });
-function send(code){
-  post('/api/key',{key:code}).catch(function(e){show('Disconnected',e.message);});
-}
-var active=new Map();
-function stop(el){
-  var item=active.get(el);
-  if(!item)return;
-  if(item.timer)clearInterval(item.timer);
-  active.delete(el);
-  el.classList.remove('down');
-}
-Array.prototype.forEach.call(document.querySelectorAll('[data-code]'),function(el){
-  function start(e){
-    if(e)e.preventDefault();
-    if(active.has(el))return;
-    el.classList.add('down');
-    var code=el.getAttribute('data-code');
-    send(code);
-    var timer=el.getAttribute('data-repeat')==='no'?null:setInterval(function(){send(code);},150);
-    active.set(el,{timer:timer});
+function bindControl(el){
+  var key=el.getAttribute('data-key'),mode=el.getAttribute('data-mode')||'hold';
+  var pointers=new Set();
+  function down(e){
+    if(e.pointerType==='mouse'&&e.button!==0)return;
+    e.preventDefault();try{el.setPointerCapture(e.pointerId);}catch(_){}
+    if(pointers.has(e.pointerId))return;
+    pointers.add(e.pointerId);el.classList.add('pressed');
+    if(mode==='click'){if(pointers.size===1)sendKey(key,'click');}
+    else if(pointers.size===1){if(sendKey(key,'press'))heldControls.add(key);}
   }
-  function end(e){if(e)e.preventDefault();stop(el);}
-  el.addEventListener('pointerdown',start);
-  el.addEventListener('pointerup',end);
-  el.addEventListener('pointercancel',end);
-  el.addEventListener('pointerleave',end);
+  function up(e){
+    if(!pointers.has(e.pointerId))return;
+    e.preventDefault();pointers.delete(e.pointerId);
+    if(pointers.size===0){
+      el.classList.remove('pressed');
+      if(mode==='hold'&&heldControls.has(key)){sendKey(key,'release');heldControls.delete(key);}
+    }
+  }
+  el.addEventListener('pointerdown',down);
+  el.addEventListener('pointerup',up);
+  el.addEventListener('pointercancel',up);
+  el.addEventListener('lostpointercapture',up);
   el.addEventListener('contextmenu',function(e){e.preventDefault();});
-});
-window.addEventListener('blur',function(){
-  active.forEach(function(v,k){if(v.timer)clearInterval(v.timer);k.classList.remove('down');});
-  active.clear();
-});
-window.setInterval(function(){
-  fetch('/api/status',{cache:'no-store'})
-    .then(function(r){return r.json();})
-    .then(function(x){
-      if(x.connected){if(state.textContent!=='Connected')show('Connected',x.detail);}
-      else if(x.state==='waiting')show('Allow on TV',x.detail);
-      else if(x.state==='error')show('Error',x.detail);
-      else if(x.state==='disconnected'&&state.textContent==='Connected')show('Disconnected',x.detail);
-    }).catch(function(){});
-},1000);
+}
+function releaseVisuals(){
+  document.querySelectorAll('[data-key].pressed').forEach(function(el){el.classList.remove('pressed');});
+  heldControls.clear();
+}
+document.querySelectorAll('[data-key]').forEach(bindControl);
+window.addEventListener('blur',releaseVisuals);
+document.addEventListener('visibilitychange',function(){if(document.hidden)releaseVisuals();});
+openLocalChannel();
 })();
 </script>
 </body>
