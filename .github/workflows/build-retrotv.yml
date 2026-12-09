@@ -1,0 +1,134 @@
+name: Build and sign RetroTV WGT
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-retrotv.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out installer repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '11'
+
+      - name: Fetch pinned RetroTV source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone https://github.com/guhcostan/retro-tv.git "$RUNNER_TEMP/retro-tv"
+          git -C "$RUNNER_TEMP/retro-tv" checkout 5d0cadd3724af375022d80b99b643647c845016e
+          test -s "$RUNNER_TEMP/retro-tv/app/config.xml"
+          test -s "$RUNNER_TEMP/retro-tv/app/index.html"
+          node --check "$RUNNER_TEMP/retro-tv/app/js/main.js"
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          p = "$RUNNER_TEMP/retro-tv/app/config.xml"
+          PY
+          grep -q 'id="RetroTV001.RetroTV"' "$RUNNER_TEMP/retro-tv/app/config.xml"
+          echo "Pinned RetroTV source validated."
+
+      - name: Install Tizen Studio 5.5 Web CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ca-certificates curl zip unzip openssl dbus-x11 gnome-keyring libsecret-tools libgtk-3-0 libwebkit2gtk-4.0-37
+          TIZEN_ROOT="$RUNNER_TEMP/tizen-studio"
+          INSTALLER="$RUNNER_TEMP/web-cli_Tizen_Studio_5.5_ubuntu-64.bin"
+          curl --fail --location --retry 3 "https://download.tizen.org/sdk/Installer/tizen-studio_5.5/web-cli_Tizen_Studio_5.5_ubuntu-64.bin" --output "$INSTALLER"
+          chmod +x "$INSTALLER"
+          printf 'y\n' | "$INSTALLER" --accept-license --no-java-check "$TIZEN_ROOT"
+          test -x "$TIZEN_ROOT/tools/ide/bin/tizen"
+          echo "TIZEN_ROOT=$TIZEN_ROOT" >> "$GITHUB_ENV"
+          git clone --depth 1 https://github.com/Samsung/tizen-agent-skills.git "$RUNNER_TEMP/tizen-agent-skills"
+
+      - name: Sign RetroTV with the existing Samsung profile
+        shell: bash
+        env:
+          AUTHOR_P12_BASE64: ${{ secrets.AUTHOR_P12_BASE64 }}
+          DISTRIBUTOR_P12_BASE64: ${{ secrets.DISTRIBUTOR_P12_BASE64 }}
+          AUTHOR_P12_PASSWORD: ${{ secrets.AUTHOR_P12_PASSWORD }}
+          DISTRIBUTOR_P12_PASSWORD: ${{ secrets.DISTRIBUTOR_P12_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for key in AUTHOR_P12_BASE64 DISTRIBUTOR_P12_BASE64 AUTHOR_P12_PASSWORD DISTRIBUTOR_P12_PASSWORD; do
+            test -n "${!key:-}" || { echo "::error::Missing secret: $key"; exit 1; }
+          done
+          dbus-run-session -- bash -euo pipefail <<'BASH'
+          set +x
+          umask 077
+          printf '%s' "$AUTHOR_P12_PASSWORD" | gnome-keyring-daemon --unlock --components=secrets --daemonize >/dev/null
+          printf '%s' "$AUTHOR_P12_PASSWORD" | secret-tool store --label="Tizen CI keyring check" tizen-ci-check "$GITHUB_RUN_ID" >/dev/null
+          test "$(secret-tool lookup tizen-ci-check "$GITHUB_RUN_ID")" = "$AUTHOR_P12_PASSWORD"
+          secret-tool clear tizen-ci-check "$GITHUB_RUN_ID" >/dev/null 2>&1 || true
+
+          PROFILE_DIR="$RUNNER_TEMP/tizen-studio-data/keystore/samsung/RiyashTV"
+          PROFILES_XML="$RUNNER_TEMP/tizen-studio-data/profile/profiles.xml"
+          CA_DIR="$RUNNER_TEMP/tizen-agent-skills/tizen-sdk-skills/common/assets/samsung-tv-ca"
+          mkdir -p "$PROFILE_DIR" "$(dirname "$PROFILES_XML")"
+          printf '%s' "$AUTHOR_P12_BASE64" | tr -d '[:space:]' | base64 --decode > "$PROFILE_DIR/author.p12"
+          printf '%s' "$DISTRIBUTOR_P12_BASE64" | tr -d '[:space:]' | base64 --decode > "$PROFILE_DIR/distributor.p12"
+          cp "$CA_DIR/vd_tizen_dev_public2.crt" "$PROFILE_DIR/distributor-ca.cer"
+          chmod 600 "$PROFILE_DIR/author.p12" "$PROFILE_DIR/distributor.p12"
+
+          openssl pkcs12 -in "$PROFILE_DIR/author.p12" -noout -passin env:AUTHOR_P12_PASSWORD
+          openssl pkcs12 -in "$PROFILE_DIR/distributor.p12" -noout -passin env:DISTRIBUTOR_P12_PASSWORD
+          openssl pkcs12 -in "$PROFILE_DIR/distributor.p12" -clcerts -nokeys -passin env:DISTRIBUTOR_P12_PASSWORD -out "$RUNNER_TEMP/distributor-leaf.pem"
+          openssl x509 -in "$RUNNER_TEMP/distributor-leaf.pem" -noout -ext subjectAltName | tee "$RUNNER_TEMP/distributor-san.txt"
+          grep -Fq '2.0#KLCPHAB7NTWZG' "$RUNNER_TEMP/distributor-san.txt" || { echo "::error::Distributor certificate SAN does not contain the target Samsung TV DUID."; exit 1; }
+          openssl verify -partial_chain -CAfile "$PROFILE_DIR/distributor-ca.cer" "$RUNNER_TEMP/distributor-leaf.pem"
+
+          TIZEN_CLI="$TIZEN_ROOT/tools/ide/bin/tizen"
+          "$TIZEN_CLI" cli-config "profiles.path=$PROFILES_XML"
+          "$TIZEN_CLI" security-profiles add -n RiyashTV -a "$PROFILE_DIR/author.p12" -p "$AUTHOR_P12_PASSWORD" -d "$PROFILE_DIR/distributor.p12" -dp "$DISTRIBUTOR_P12_PASSWORD" -dc "$PROFILE_DIR/distributor-ca.cer"
+
+          APP_DIR="$RUNNER_TEMP/retro-tv/app"
+          UNSIGNED="$RUNNER_TEMP/RetroTV-0.1.0-UNSIGNED.wgt"
+          SIGNED_DIR="$RUNNER_TEMP/signed-retrotv"
+          mkdir -p "$SIGNED_DIR" dist
+          (cd "$APP_DIR" && zip -qr "$UNSIGNED" .)
+          unzip -t "$UNSIGNED"
+          "$TIZEN_CLI" package -t wgt -s RiyashTV -o "$SIGNED_DIR" -- "$UNSIGNED"
+          mapfile -t PACKAGES < <(find "$SIGNED_DIR" -maxdepth 1 -type f -name '*.wgt' -print)
+          test "${#PACKAGES[@]}" -eq 1
+          mv "${PACKAGES[0]}" dist/RetroTV-0.1.0-SIGNED.wgt
+          unzip -t dist/RetroTV-0.1.0-SIGNED.wgt
+          BASH
+
+      - name: Generate checksum
+        run: |
+          cd dist
+          sha256sum RetroTV-0.1.0-SIGNED.wgt > RetroTV-0.1.0-SIGNED.wgt.sha256
+
+      - name: Upload signed package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RetroTV-0.1.0-SIGNED
+          path: dist/RetroTV-0.1.0-SIGNED.wgt*
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish signed RetroTV release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: retrotv-v0.1.0
+          name: RetroTV v0.1.0 (Samsung Tizen)
+          target_commitish: ${{ github.sha }}
+          overwrite_files: true
+          files: |
+            dist/RetroTV-0.1.0-SIGNED.wgt
+            dist/RetroTV-0.1.0-SIGNED.wgt.sha256
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
