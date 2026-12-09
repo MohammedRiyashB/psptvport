@@ -4,16 +4,16 @@ A single-purpose local browser installer for **Samsung UA32T4310BKXXL · Tizen 5
 
 ## User experience
 
-The browser page asks for the Samsung TV's IPv4 address, then provides **Connect to TV** and **Install the App**. It does not scan the network. The local service connects only to the IP entered by the user on SDB TCP port 26101, reads the TV DUID, and checks the latest published signed WGT release.
+The browser page asks for the Samsung TV's IPv4 address, then provides **Connect to TV**, **Install PSP TV Port**, and a separate **Install RetroTV** action. Each app has its own signed-package status, checksum verification and installation result. It does not scan the network. The local service connects only to the IP entered by the user on SDB TCP port 26101, reads the TV DUID, and checks the latest published signed WGT release.
 
 The install action downloads the project's fixed release assets, verifies SHA-256, checks Tizen package metadata and the DUID embedded in the Samsung distributor certificate, transfers the WGT over SDB, and invokes the TV-side package installer. There is no GitHub import control and no local package picker.
 
 ## Architecture
 
-- `server.js` — local Node/Express host, bounded manual-IP connection, direct SDB protocol client, release lookup, package verification and install orchestration.
+- `server.js` — local Node/Express host, bounded manual-IP connection, direct SDB protocol client, separate PSP and RetroTV release lookups, package verification and install orchestration.
 - `ui/index.html` — single-screen installer surface.
 - `ui/style.css` — responsive navy/cyan visual system with large focusable controls.
-- `ui/app.js` — UI state rendering and installation progress polling.
+- `ui/app.js` — independent PSP and RetroTV button state, progress and result rendering.
 - `server.test.js` — parser and bounded subnet unit tests.
 
 The server binds to `127.0.0.1` and serves a distinct URL: `http://127.0.0.1:8795/psp-installer`. It does not expose arbitrary shell arguments or a package upload endpoint.
@@ -38,11 +38,11 @@ The installer speaks the SDB transport directly over TCP port 26101 through `adb
 
 The existing `.github/workflows/build-tizen.yml` continues to sign using the already-configured `RiyashTV` author and distributor certificate secrets. This installer does not mint Samsung certificates or access Samsung credentials.
 
-The Tizen build workflow publishes:
+The PSP Tizen build workflow publishes:
 - `PSP-TV-Port-0.2.5-SIGNED.wgt`
 - `PSP-TV-Port-0.2.5-SIGNED.wgt.sha256`
 
-The distributor certificate must already contain the TV DUID. If the TV identity is absent from that certificate, Samsung-authorized certificate issuance/update is required before a matching WGT can be signed. This is controlled by Samsung's signing process, not something an installer can safely bypass.
+The new `.github/workflows/build-retrotv.yml` fetches a pinned RetroTV source revision, packages its Tizen web app, and signs it with the same `RiyashTV` profile. It refuses to publish if the distributor certificate SAN does not contain the configured TV DUID. When successful, it publishes `RetroTV-0.1.0-SIGNED.wgt` and its `.sha256` file under release tag `retrotv-v0.1.0`.\n\nThe RetroTV button remains disabled until that signed release exists. The distributor certificate must already contain the TV DUID. If the TV identity is absent from that certificate, Samsung-authorized certificate issuance/update is required before a matching WGT can be signed. This is controlled by Samsung's signing process, not something an installer can safely bypass.
 
 ## Security and limitations
 
@@ -50,7 +50,7 @@ The distributor certificate must already contain the TV DUID. If the TV identity
 - The browser can connect only to a private IPv4 address entered by the user; it does not scan the LAN.
 - Only fixed SDB service commands are sent over the direct protocol connection; the browser cannot supply remote shell commands.
 - Package size is capped at 300 MB and SHA-256 is checked before installation.
-- The distributor certificate DUID must match the TV detected at install time.
+- The distributor certificate DUID must match the TV detected at install time for both apps. RetroTV's upstream README reports proof-of-concept testing on a Tizen 6.0 AU7700; the upstream config targets Tizen 5.0+, but operation on your Tizen 5.5 model still needs an actual TV test.
 - TV Developer Mode, same-LAN connectivity, a published signed release and TV authorization are required.
 - Installation is not reported as successful until the TV installer returns a success-like response. Actual installation still needs a real-TV test.
 
