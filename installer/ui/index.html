@@ -23,13 +23,19 @@
     <section class="hero">
       <div class="eyebrow"><span class="eyebrow-line"></span> SAMSUNG TIZEN · ONE-TAP SETUP</div>
       <h1>Your PSP experience.<br><span>On the big screen.</span></h1>
-      <p class="hero-copy">Connect once. We find your TV, verify the signed app, and take care of installation.</p>
+      <p class="hero-copy">Enter your Samsung TV IP, connect directly, then install the verified signed app.</p>
     </section>
 
     <section class="install-card" aria-labelledby="install-title">
       <div class="card-head">
         <div><div class="section-kicker">DEVICE STATUS</div><h2 id="install-title">Your TV connection</h2></div>
-        <span class="status-pill" id="statusPill"><i></i><span>SCANNING</span></span>
+        <span class="status-pill" id="statusPill"><i></i><span>NOT CONNECTED</span></span>
+      </div>
+
+      <div class="manual-connect">
+        <label for="tvIpInput">SAMSUNG TV IP ADDRESS</label>
+        <div class="ip-entry"><input id="tvIpInput" type="text" inputmode="decimal" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Example: 10.73.17.198" aria-label="Samsung TV IP address"><button id="connectButton" type="button">CONNECT TO TV</button></div>
+        <small id="connectHint">Enter the TV IP shown in your phone hotspot’s connected devices.</small>
       </div>
 
       <div class="device-row">
@@ -40,7 +46,7 @@
             <path d="m20 17 9 5-9 5v-10Z" fill="currentColor"/>
           </svg>
         </div>
-        <div class="device-copy"><strong id="deviceName">Searching for Samsung TV…</strong><span id="deviceMeta">Same Wi-Fi network · Developer Mode</span></div>
+        <div class="device-copy"><strong id="deviceName">Enter your TV IP above</strong><span id="deviceMeta">Direct connection · SDB TCP 26101</span></div>
         <span class="device-check" id="deviceCheck" aria-label="Not connected"><span></span></span>
       </div>
 
@@ -68,7 +74,7 @@
     </section>
 
     <section class="steps" aria-label="Automatic installation steps">
-      <div class="step active" id="stepDevice"><span>01</span><div><strong>Find TV</strong><small>Automatic network scan</small></div></div>
+      <div class="step active" id="stepDevice"><span>01</span><div><strong>Connect</strong><small>Enter TV IP address</small></div></div>
       <div class="step" id="stepVerify"><span>02</span><div><strong>Verify</strong><small>Signed package + device ID</small></div></div>
       <div class="step" id="stepInstall"><span>03</span><div><strong>Install</strong><small>Direct to your TV</small></div></div>
     </section>
