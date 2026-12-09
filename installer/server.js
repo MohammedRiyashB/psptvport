@@ -32,6 +32,7 @@ const state = {
   discoveryMessage: 'Looking for your Samsung TV on the local network…',
   device: null,
   duid: null,
+  manualHost: null,
   deviceCheckedAt: 0,
   release: null,
   releaseCheckedAt: 0,
@@ -41,6 +42,8 @@ const state = {
 let discoveryPromise = null;
 let releasePromise = null;
 let deviceConnection = null;
+
+function isValidManualTvIp(ip) { return net.isIP(ip) === 4 && isPrivateIPv4(ip); }
 
 function ipToInt(ip) {
   return ip.split('.').reduce((n, octet) => ((n << 8) | Number(octet)) >>> 0, 0);
@@ -328,6 +331,41 @@ async function discoverTv(force = false) {
   }
 }
 
+async function connectManualTv(host) {
+  if (!isValidManualTvIp(host)) {
+    throw new Error('Enter the Samsung TV IPv4 address on your phone hotspot network.');
+  }
+  if (host === Object.values(os.networkInterfaces()).flat().find(item => item && item.family === 'IPv4' && item.address === host)?.address) {
+    throw new Error('That address belongs to this phone. Enter the Samsung TV IP address instead.');
+  }
+  state.discovery = 'connecting';
+  state.discoveryMessage = 'Connecting directly to ' + host + ':' + SDB_PORT + '…';
+  const previous = deviceConnection;
+  deviceConnection = null;
+  closeConnection(previous);
+  state.device = null;
+  state.duid = null;
+  try {
+    const client = await connectToTv(host);
+    const duid = await getDeviceDuid(client);
+    deviceConnection = client;
+    state.manualHost = host;
+    state.device = { serial: host + ':' + SDB_PORT, model: TARGET_MODEL, platform: TARGET_TIZEN };
+    state.duid = duid;
+    state.discovery = 'ready';
+    state.discoveryMessage = 'Samsung TV connected. Device identity verified.';
+    state.deviceCheckedAt = Date.now();
+    return state.device;
+  } catch (error) {
+    state.discovery = 'not-found';
+    state.discoveryMessage = error.message || 'Could not authorize the TV connection.';
+    state.device = null;
+    state.duid = null;
+    state.manualHost = host;
+    throw error;
+  }
+}
+
 async function fetchRelease(force = false) {
   if (!force && state.release && Date.now() - state.releaseCheckedAt < 120000) return state.release;
   if (releasePromise) return releasePromise;
@@ -420,8 +458,9 @@ async function performInstall() {
   if (state.install.running) throw new Error('Installation is already running.');
   state.install = { running: true, done: false, percent: 2, stage: 'device', message: 'Rechecking the Samsung TV connection…' };
   try {
-    const device = await discoverTv(true);
-    if (!device || !state.duid || !deviceConnection) throw new Error(state.discoveryMessage || 'Samsung TV not found.');
+    if (!state.manualHost) throw new Error('Enter the Samsung TV IP address and connect first.');
+    const device = await connectManualTv(state.manualHost);
+    if (!device || !state.duid || !deviceConnection) throw new Error(state.discoveryMessage || 'Samsung TV connection failed.');
     setInstall(12, 'release', 'Checking the latest signed PSP TV Port build…');
     const release = await fetchRelease(true);
 
@@ -476,6 +515,7 @@ function publicStatus() {
     discoveryMessage: state.discoveryMessage,
     device: state.device,
     duid: state.duid,
+    tvIp: state.manualHost,
     release: state.release ? { tag: state.release.tag, version: state.release.version } : null,
     releaseReady: Boolean(state.release),
     releaseMessage: state.releaseMessage,
@@ -486,8 +526,17 @@ function publicStatus() {
 app.get('/', (_req, res) => res.redirect('/psp-installer'));
 app.get('/psp-installer', (_req, res) => res.sendFile(path.join(__dirname, 'ui', 'index.html')));
 app.get('/api/status', async (_req, res) => {
-  await Promise.all([discoverTv(false), fetchRelease(false).catch(() => null)]);
+  await fetchRelease(false).catch(() => null);
   res.json({ ok: true, ...publicStatus() });
+});
+app.post('/api/connect', async (req, res) => {
+  const host = String(req.body?.ip || '').trim();
+  try {
+    await connectManualTv(host);
+    res.json({ ok: true, ...publicStatus() });
+  } catch (error) {
+    res.status(400).json({ ok: false, error: error.message, ...publicStatus() });
+  }
 });
 app.post('/api/install', async (_req, res) => {
   if (state.install.running) return res.status(409).json({ ok: false, error: 'Installation is already running.' });
@@ -510,4 +559,4 @@ if (require.main === module) {
     console.log('');
   });
 }
-module.exports = { parseDevices, parseDuid, extractAppId, localSubnets, verifySignedWgt };
+module.exports = { parseDevices, parseDuid, extractAppId, localSubnets, isValidManualTvIp, verifySignedWgt };
