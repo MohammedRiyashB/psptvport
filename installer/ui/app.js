@@ -2,6 +2,7 @@ const $ = id => document.getElementById(id);
 let latestStatus = null;
 let polling = false;
 let installing = false;
+let connecting = false;
 
 async function api(url, options = {}) {
   const response = await fetch(url, {
@@ -55,14 +56,15 @@ function renderResult(install) {
 function renderStatus(data) {
   latestStatus = data;
   const ready = data.discovery === 'ready' && Boolean(data.device && data.duid);
-  $('deviceName').textContent = ready ? data.device.model : data.discoveryMessage;
-  $('deviceMeta').textContent = ready ? data.device.platform + ' · ' + data.device.serial : 'Same Wi-Fi network · Developer Mode';
+  $('deviceName').textContent = ready ? data.device.model : (data.discoveryMessage || 'Enter your TV IP above');
+  $('deviceMeta').textContent = ready ? data.device.platform + ' · ' + data.device.serial : 'Direct SDB connection · Port 26101';
   $('duidValue').textContent = data.duid || 'Waiting for TV';
   $('deviceCheck').classList.toggle('ready', ready);
   $('deviceCheck').setAttribute('aria-label', ready ? 'Connected' : 'Not connected');
+  if (data.tvIp && !$('tvIpInput').value) $('tvIpInput').value = data.tvIp;
   if (ready) setPill('ready', 'TV CONNECTED');
-  else if (data.discovery === 'error') setPill('error', 'CONNECTION ISSUE');
-  else setPill('pending', 'SCANNING');
+  else if (data.discovery === 'error' || data.discovery === 'not-found') setPill('error', 'NOT CONNECTED');
+  else setPill('pending', 'ENTER TV IP');
 
   const releaseReady = Boolean(data.releaseReady);
   $('releaseName').textContent = releaseReady ? 'PSP TV Port ' + (data.release?.version || '') : 'Signed app package';
@@ -70,6 +72,8 @@ function renderStatus(data) {
   $('releaseState').textContent = releaseReady ? 'READY' : 'WAITING';
   $('releaseState').className = 'release-state' + (releaseReady ? ' ready' : ' error');
 
+  $('connectButton').disabled = connecting || installing;
+  $('connectButton').textContent = connecting ? 'CONNECTING…' : (ready ? 'RECONNECT TO TV' : 'CONNECT TO TV');
   if (data.install?.running) {
     installing = true;
     $('buttonLabel').textContent = 'INSTALLING…';
@@ -80,21 +84,50 @@ function renderStatus(data) {
     renderResult(data.install);
   } else {
     $('installButton').disabled = !(ready && releaseReady) || installing;
-    $('buttonLabel').textContent = ready ? (releaseReady ? 'INSTALL THE APP' : 'SIGNED BUILD NOT READY') : 'FINDING YOUR TV';
+    $('buttonLabel').textContent = ready ? (releaseReady ? 'INSTALL THE APP' : 'SIGNED BUILD NOT READY') : 'CONNECT TO YOUR TV FIRST';
   }
 }
 async function refreshStatus() {
   if (polling) return;
   polling = true;
-  try {
-    const data = await api('/api/status');
-    renderStatus(data);
-  } catch (error) {
+  try { renderStatus(await api('/api/status')); }
+  catch (error) {
     setPill('error', 'SERVICE OFFLINE');
     $('deviceName').textContent = error.message;
     $('deviceMeta').textContent = 'Keep the Termux installer running.';
     $('installButton').disabled = true;
   } finally { polling = false; }
+}
+async function connectTv() {
+  if (connecting || installing) return;
+  const ip = $('tvIpInput').value.trim();
+  if (!ip) {
+    $('connectHint').textContent = 'Enter the Samsung TV IP address first.';
+    $('tvIpInput').focus();
+    return;
+  }
+  connecting = true;
+  $('connectButton').disabled = true;
+  $('connectButton').textContent = 'CONNECTING…';
+  $('connectHint').textContent = 'Connecting directly to ' + ip + ':26101 and reading the TV identity…';
+  $('resultPanel').hidden = true;
+  try {
+    const data = await api('/api/connect', { method: 'POST', body: JSON.stringify({ ip }) });
+    renderStatus(data);
+    $('connectHint').textContent = 'TV connected and DUID verified.';
+  } catch (error) {
+    setPill('error', 'CONNECTION FAILED');
+    $('deviceName').textContent = error.message;
+    $('deviceMeta').textContent = 'Check the TV IP, Developer Mode and host authorization.';
+    $('duidValue').textContent = 'Waiting for TV';
+    $('connectHint').textContent = error.message;
+    $('installButton').disabled = true;
+  } finally {
+    connecting = false;
+    $('connectButton').disabled = false;
+    $('connectButton').textContent = 'CONNECT TO TV';
+    await refreshStatus();
+  }
 }
 async function installApp() {
   if (installing || !latestStatus?.device || !latestStatus?.releaseReady) return;
@@ -102,9 +135,8 @@ async function installApp() {
   $('installButton').disabled = true;
   $('buttonLabel').textContent = 'INSTALLING…';
   $('resultPanel').hidden = true;
-  renderProgress({ stage: 'device', percent: 2, message: 'Rechecking the TV connection…' });
+  renderProgress({ stage: 'device', percent: 2, message: 'Reconnecting to the selected TV IP…' });
   activateStep('stepDevice');
-
   const poll = setInterval(async () => {
     try {
       const data = await api('/api/status');
@@ -123,6 +155,8 @@ async function installApp() {
     await refreshStatus();
   }
 }
+$('connectButton').addEventListener('click', connectTv);
+$('tvIpInput').addEventListener('keydown', event => { if (event.key === 'Enter') connectTv(); });
 $('installButton').addEventListener('click', installApp);
 refreshStatus();
 setInterval(refreshStatus, 15000);
