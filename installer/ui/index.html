@@ -73,13 +73,36 @@
       </div>
     </section>
 
-    <section class="steps" aria-label="Automatic installation steps">
+ 
+    <section class="install-card retro-card" aria-labelledby="retro-title">
+      <div class="card-head">
+        <div><div class="section-kicker">RETRO GAMING</div><h2 id="retro-title">RetroTV Emulator</h2></div>
+        <span class="release-state" id="retroReleaseState">CHECKING</span>
+      </div>
+      <div class="release-row">
+        <span class="release-icon">🎮</span>
+        <div class="release-copy"><strong id="retroReleaseName">RetroTV 0.1.0</strong><small id="retroReleaseMeta">Checking signed Tizen package…</small></div>
+      </div>
+      <p class="retro-description">Install the separate RetroTV app. Its on-TV mode runs supported retro systems using WebAssembly; computer streaming needs a companion PC server.</p>
+      <button class="install-button retro-install-button" id="retroInstallButton" type="button" disabled>
+        <span class="button-label" id="retroButtonLabel">RETRO TV BUILD NOT READY</span><span class="button-arrow" aria-hidden="true">↗</span>
+      </button>
+      <div class="progress-wrap" id="retroProgressWrap" hidden>
+        <div class="progress-top"><span id="retroProgressLabel">Preparing RetroTV</span><strong id="retroProgressPercent">0%</strong></div>
+        <div class="progress-track"><span id="retroProgressFill"></span></div>
+        <p id="retroProgressDetail">Please keep this page open.</p>
+      </div>
+      <div class="result-panel" id="retroResultPanel" role="status" aria-live="polite" hidden>
+        <span class="result-icon" id="retroResultIcon">✓</span><div><strong id="retroResultTitle">Installation complete</strong><p id="retroResultText"></p></div>
+      </div>
+    </section>
+\n    <section class="steps" aria-label="Automatic installation steps">
       <div class="step active" id="stepDevice"><span>01</span><div><strong>Connect</strong><small>Enter TV IP address</small></div></div>
       <div class="step" id="stepVerify"><span>02</span><div><strong>Verify</strong><small>Signed package + device ID</small></div></div>
       <div class="step" id="stepInstall"><span>03</span><div><strong>Install</strong><small>Direct to your TV</small></div></div>
     </section>
     <footer class="footer"><span>BUILT FOR YOUR SAMSUNG TV</span><span>PRIVATE · LOCAL · SECURE</span></footer>
   </main>
-  <script src="/app.js?v=sdb-sysinfo-3" defer></script>
+  <script src="/app.js?v=retrotv-install-1" defer></script>
 </body>
 </html>
