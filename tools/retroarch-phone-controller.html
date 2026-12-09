@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0a1020">
-<title>DS Link Controller</title>
+<title>RetroArch Network RetroPad Controller</title>
 <style>
 :root{color-scheme:dark;--bg:#0a1020;--line:#2b3a55;--ink:#f5f7ff;--muted:#91a1ba;--mint:#6ee7c0;--cyan:#7ecbff}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -51,16 +51,16 @@ h1{font-size:17px;line-height:1.15;letter-spacing:.07em;margin:0;font-weight:900
 <body>
 <main class="app">
   <header class="head">
-    <div class="brand"><div class="brand-mark" aria-hidden="true">✣</div><div><h1>DS LINK CONTROLLER</h1><div class="sub">RETROARCH · MELONDS · WI-FI</div></div></div>
+    <div class="brand"><div class="brand-mark" aria-hidden="true">✣</div><div><h1>RETROARCH CONTROLLER</h1><div class="sub">NETWORK RETROPAD · WI-FI · UDP</div></div></div>
     <div id="state" class="state">LOCAL LINK…</div>
   </header>
   <section class="connect-card">
-    <div class="connect-title"><span>TV CONNECTION</span><span>NO BLUETOOTH</span></div>
+    <div class="connect-title"><span>RETROARCH CONNECTION</span><span>UDP · NO BLUETOOTH</span></div>
     <div class="connect-row"><input id="tvip" value="10.73.17.198" inputmode="decimal" aria-label="Samsung TV IP address" placeholder="TV IP address"><button id="connect" disabled>CONNECT TV</button></div>
-    <p id="detail" class="detail">Opening the fast local input channel…</p>
+    <p id="detail" class="detail">Set the TV IP, then connect to RetroArch Network RetroPad on UDP 55400.</p>
   </section>
   <section class="deck" aria-label="Nintendo DS style controls">
-    <div class="deck-label"><span>DUAL-SCREEN GAMEPAD</span><span>● READY TO PLAY</span></div>
+    <div class="deck-label"><span>RETROPAD · USER 1</span><span>● UDP 55400</span></div>
     <div class="shoulders"><button class="shoulder" data-key="KEY_1">L</button><button class="shoulder" data-key="KEY_3">R</button></div>
     <div class="control-row">
       <div class="dpad" aria-label="Directional pad">
@@ -80,7 +80,7 @@ h1{font-size:17px;line-height:1.15;letter-spacing:.07em;margin:0;font-weight:900
     <div class="center-controls"><button class="utility" data-key="KEY_2" data-mode="click">SELECT</button><button class="utility" data-key="KEY_ENTER" data-mode="click">START</button></div>
     <div class="menu-row"><button class="menu" data-key="KEY_PLAYPAUSE" data-mode="click">RETROARCH MENU</button></div>
   </section>
-  <p class="help"><strong>Hold:</strong> D-pad / A B X Y / L R &nbsp;·&nbsp; <strong>Tap:</strong> Select / Start / Menu<br>Phone and TV must stay on the same Wi‑Fi hotspot. Open RetroArch → Settings → Input → RetroPad Binds to map TV keys if needed.</p>
+  <p class="help"><strong>Hold:</strong> D-pad / A B X Y / L R &nbsp;·&nbsp; <strong>Tap:</strong> Select / Start / Menu<br>TV and phone must share the same hotspot. In RetroArch, enable Settings → Network → Network RetroPad and User 1. Keep Base Port at <strong>55400</strong>. Network Commands must be ON for the Menu button.</p>
 </main>
 <script>
 (function(){
