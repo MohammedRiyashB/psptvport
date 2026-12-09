@@ -2,7 +2,8 @@ const $ = id => document.getElementById(id);
 let latestStatus = null;
 let polling = false;
 let installing = false;
-let connecting = false;\nlet retroInstalling = false;
+let connecting = false;
+let retroInstalling = false;
 
 async function api(url, options = {}) {
   const response = await fetch(url, {
@@ -77,7 +78,8 @@ function renderRetroResult(install) {
     $('retroProgressFill').style.width = '100%';
   }
 }
-\nfunction renderStatus(data) {
+
+function renderStatus(data) {
   latestStatus = data;
   const ready = data.discovery === 'ready' && Boolean(data.device && data.duid);
   $('deviceName').textContent = ready ? data.device.model : (data.discoveryMessage || 'Enter your TV IP above');
@@ -140,7 +142,7 @@ async function refreshStatus() {
   } finally { polling = false; }
 }
 async function connectTv() {
-  if (connecting || installing) return;
+  if (connecting || installing || retroInstalling) return;
   const ip = $('tvIpInput').value.trim();
   if (!ip) {
     $('connectHint').textContent = 'Enter the Samsung TV IP address first.';
@@ -170,8 +172,33 @@ async function connectTv() {
     await refreshStatus();
   }
 }
+async function installRetroApp() {
+  if (retroInstalling || installing || !latestStatus?.device || !latestStatus?.retroReleaseReady) return;
+  retroInstalling = true;
+  $('retroInstallButton').disabled = true;
+  $('retroButtonLabel').textContent = 'INSTALLING…';
+  $('retroResultPanel').hidden = true;
+  renderRetroProgress({ stage: 'device', percent: 2, message: 'Reconnecting to the selected TV IP…' });
+  const poll = setInterval(async () => {
+    try {
+      const data = await api('/api/status');
+      if (data.retroInstall?.running || data.retroInstall?.done) renderStatus(data);
+    } catch (_) {}
+  }, 800);
+  try {
+    const result = await api('/api/install/retrotv', { method: 'POST', body: '{}' });
+    retroInstalling = false;
+    renderRetroResult(result.install);
+  } catch (error) {
+    retroInstalling = false;
+    renderRetroResult({ success: false, done: true, message: error.message });
+  } finally {
+    clearInterval(poll);
+    await refreshStatus();
+  }
+}
 async function installApp() {
-  if (installing || !latestStatus?.device || !latestStatus?.releaseReady) return;
+  if (installing || retroInstalling || !latestStatus?.device || !latestStatus?.releaseReady) return;
   installing = true;
   $('installButton').disabled = true;
   $('buttonLabel').textContent = 'INSTALLING…';
@@ -198,6 +225,7 @@ async function installApp() {
 }
 $('connectButton').addEventListener('click', connectTv);
 $('tvIpInput').addEventListener('keydown', event => { if (event.key === 'Enter') connectTv(); });
-$('installButton').addEventListener('click', installApp);\n$('retroInstallButton').addEventListener('click', installRetroApp);
+$('installButton').addEventListener('click', installApp);
+$('retroInstallButton').addEventListener('click', installRetroApp);
 refreshStatus();
 setInterval(refreshStatus, 15000);
