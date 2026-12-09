@@ -22,6 +22,14 @@ The standalone service uses the Tizen Filesystem API to enumerate mounted remova
 
 The TV service provides a local HTTP controller page on port 8765. The TV app displays the TV's LAN address and a six-digit pairing PIN. The phone and TV must be connected to the same Wi-Fi hotspot/network. The controller uses HTTP polling, not Bluetooth or WebSockets, to maintain compatibility with the older Tizen 5.5 browser engine. After the controller page is loaded, input traffic stays on the local network; mobile data is not required.
 
+## Experimental RetroArch Network RetroPad controller
+
+A separate Termux-hosted phone touch controller is available under `tools/`. It sends RetroArch User 1 RetroPad input over UDP (default base port `55400`) and sends the RetroArch Menu command over the separate Network Commands UDP port (default `55355`). It does not use the Samsung TV remote WebSocket or Bluetooth.
+
+This helper is independent of the WGT's HTTP controller on port `8765`; do not mix the two services or their ports. The helper's setup, one-command Termux updater, port notes and current limitations are documented in [RETROARCH-PHONE-CONTROLLER.md](tools/RETROARCH-PHONE-CONTROLLER.md). Update files with [update-retroarch-phone-controller.sh](tools/update-retroarch-phone-controller.sh).
+
+The phone helper is an experimental integration and has not yet been verified end-to-end on the target TV. It currently provides DS-style digital RetroPad buttons; Nintendo DS touchscreen/stylus input and analog-stick gestures are not included.
+
 ## Emulator status
 
 PPSSPP is not integrated. An experimental WebAssembly build workflow exists, but its artifact is not a usable emulator in this app yet. Remaining work includes integrating a TV-tested PPSSPP build, connecting the USB byte-range reader to its virtual filesystem, mapping remote/controller input and implementing persistent save data. Do not expect a game to boot until these steps are complete and tested on the target TV.
