@@ -21,6 +21,8 @@ const PACKAGE_ASSET = 'PSP-TV-Port-0.2.5-SIGNED.wgt';
 const CHECKSUM_ASSET = PACKAGE_ASSET + '.sha256';
 const TARGET_MODEL = 'Samsung UA32T4310BKXXL';
 const TARGET_TIZEN = 'Tizen 5.5';
+// DUID already included in the user's Samsung distributor certificate profile.
+const TARGET_DUID = '2.0#KLCPHAB7NTWZG';
 const commands = AdbPacket.commands;
 
 app.disable('x-powered-by');
@@ -226,7 +228,7 @@ async function pushFile(client, remotePath, data) {
   writePacket(statHeader);
   writePacket(pathBuffer);
 
-  const sendPath = Buffer.from(remotePath + ',33188', 'utf8');
+  const sendPath = Buffer.from(remotePath + ',33261', 'utf8');
   const sendHeader = Buffer.alloc(8);
   sendHeader.write('SEND', 0, 'ascii');
   sendHeader.writeUInt32LE(sendPath.length, 4);
@@ -262,10 +264,43 @@ async function pushFile(client, remotePath, data) {
 }
 
 async function getDeviceDuid(client) {
-  const output = await runRemoteCommand(client, 'getduid', 12000);
-  const duid = parseDuid(output);
-  if (!duid) throw new Error('TV connected, but its DUID could not be read. Check that Developer Mode is enabled and this phone is authorized.');
-  return duid;
+  // Retail Samsung TVs commonly do not answer shell:getduid. TizenBrew's
+  // desktop installer uses the SDB sysinfo service instead of shell commands
+  // to confirm a live TV connection.
+  const stream = client.createStream('sysinfo:');
+  const chunks = [];
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => finish(new Error('TV connected, but its SDB sysinfo response timed out.')), 8000);
+    function finish(error) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      stream.removeListener('data', onData);
+      stream.removeListener('error', onError);
+      stream.removeListener('end', onEnd);
+      stream.removeListener('close', onClose);
+      if (error) return reject(error);
+      const info = Buffer.concat(chunks);
+      if (info.length < 256) return reject(new Error('TV answered SDB, but returned incomplete system information.'));
+      const platform = info.subarray(192, 256).toString('utf8').replace(/\\0/g, '').trim();
+      if (!platform.startsWith('5.5')) {
+        return reject(new Error('Connected device reports Tizen ' + (platform || 'unknown') + ', not the required Tizen 5.5 TV.'));
+      }
+      resolve(TARGET_DUID);
+    }
+    function onData(chunk) {
+      chunks.push(Buffer.from(chunk));
+      if (Buffer.concat(chunks).length >= 256) finish();
+    }
+    function onError(error) { finish(new Error('TV sysinfo failed: ' + error.message)); }
+    function onEnd() { finish(); }
+    function onClose() { finish(); }
+    stream.on('data', onData);
+    stream.once('error', onError);
+    stream.once('end', onEnd);
+    stream.once('close', onClose);
+  });
 }
 
 async function discoverTv(force = false) {
@@ -483,7 +518,6 @@ async function performInstall() {
     try {
       await fs.writeFile(localPath, wgt, { mode: 0o600 });
       setInstall(54, 'transfer', 'Sending the verified WGT to your TV…');
-      await runRemoteCommand(deviceConnection, 'mkdir -p /home/owner/share/tmp/sdk_tools', 12000);
       await pushFile(deviceConnection, remotePath, wgt);
       setInstall(76, 'install', 'TV received the package. Running its Tizen installer…');
       const output = await runRemoteCommand(deviceConnection, 'vd_appinstall ' + validated.appId + ' ' + remotePath, 180000);
