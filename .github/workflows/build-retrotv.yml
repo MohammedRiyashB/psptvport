@@ -32,10 +32,6 @@ jobs:
           test -s "$RUNNER_TEMP/retro-tv/app/config.xml"
           test -s "$RUNNER_TEMP/retro-tv/app/index.html"
           node --check "$RUNNER_TEMP/retro-tv/app/js/main.js"
-          python3 - <<'PY'
-          import xml.etree.ElementTree as ET
-          p = "$RUNNER_TEMP/retro-tv/app/config.xml"
-          PY
           grep -q 'id="RetroTV001.RetroTV"' "$RUNNER_TEMP/retro-tv/app/config.xml"
           echo "Pinned RetroTV source validated."
 
