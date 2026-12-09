@@ -561,7 +561,7 @@ function setInstall(percent, stage, message) {
 }
 
 async function performInstall() {
-  if (state.install.running) throw new Error('Installation is already running.');
+  if (state.install.running || state.retroInstall.running) throw new Error('Another installation is already running.');
   state.install = { running: true, done: false, percent: 2, stage: 'device', message: 'Rechecking the Samsung TV connection…' };
   try {
     if (!state.manualHost) throw new Error('Enter the Samsung TV IP address and connect first.');
@@ -648,7 +648,7 @@ app.post('/api/connect', async (req, res) => {
   }
 });
 app.post('/api/install', async (_req, res) => {
-  if (state.install.running) return res.status(409).json({ ok: false, error: 'Installation is already running.' });
+  if (state.install.running || state.retroInstall.running) return res.status(409).json({ ok: false, error: 'Another installation is already running.' });
   try {
     const result = await performInstall();
     res.json({ ok: true, install: result });
