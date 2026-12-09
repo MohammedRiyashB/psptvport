@@ -19,6 +19,9 @@ const SDB_PORT = 26101;
 const RELEASE_API = 'https://api.github.com/repos/MohammedRiyashB/psptvport/releases/latest';
 const PACKAGE_ASSET = 'PSP-TV-Port-0.2.5-SIGNED.wgt';
 const CHECKSUM_ASSET = PACKAGE_ASSET + '.sha256';
+const RETRO_RELEASE_API = 'https://api.github.com/repos/MohammedRiyashB/psptvport/releases/tags/retrotv-v0.1.0';
+const RETRO_PACKAGE_ASSET = 'RetroTV-0.1.0-SIGNED.wgt';
+const RETRO_CHECKSUM_ASSET = RETRO_PACKAGE_ASSET + '.sha256';
 const TARGET_MODEL = 'Samsung UA32T4310BKXXL';
 const TARGET_TIZEN = 'Tizen 5.5';
 // DUID already included in the user's Samsung distributor certificate profile.
@@ -39,6 +42,10 @@ const state = {
   release: null,
   releaseCheckedAt: 0,
   releaseMessage: '',
+  retroRelease: null,
+  retroReleaseCheckedAt: 0,
+  retroReleaseMessage: 'RetroTV signed build is being prepared.',
+  retroInstall: { running: false, done: false, percent: 0, stage: 'idle', message: 'Ready when the RetroTV build is published.' },
   install: { running: false, done: false, percent: 0, stage: 'idle', message: 'Ready when your TV is found.' },
 };
 let discoveryPromise = null;
@@ -484,6 +491,70 @@ function verifySignedWgt(buffer, expectedDuid) {
   const version = xml.match(/<widget\b[^>]*\bversion\s*=\s*["']([^"']+)["']/i)?.[1] || 'unknown';
   return { appId, version, certificateDuids: [...embeddedDuids] };
 }
+ 
+async function fetchRetroRelease(force = false) {
+  if (!force && state.retroRelease && Date.now() - state.retroReleaseCheckedAt < 120000) return state.retroRelease;
+  const response = await fetch(RETRO_RELEASE_API, {
+    headers: { 'Accept': 'application/vnd.github+json', 'User-Agent': 'PSP-TV-Installer/1.0' },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) throw new Error(response.status === 404 ? 'RetroTV signed build has not been published yet.' : 'Could not check RetroTV build (GitHub HTTP ' + response.status + ').');
+  const release = await response.json();
+  const packageAsset = (release.assets || []).find(asset => asset.name === RETRO_PACKAGE_ASSET);
+  const checksumAsset = (release.assets || []).find(asset => asset.name === RETRO_CHECKSUM_ASSET);
+  if (!packageAsset || !checksumAsset) throw new Error('RetroTV release is missing its signed WGT or SHA-256 checksum.');
+  state.retroRelease = {
+    tag: release.tag_name, version: release.name || release.tag_name,
+    packageUrl: packageAsset.browser_download_url, checksumUrl: checksumAsset.browser_download_url,
+  };
+  state.retroReleaseCheckedAt = Date.now();
+  state.retroReleaseMessage = '';
+  return state.retroRelease;
+}
+
+async function performRetroInstall() {
+  if (state.install.running || state.retroInstall.running) throw new Error('Another installation is already running.');
+  state.retroInstall = { running: true, done: false, percent: 2, stage: 'device', message: 'Rechecking the Samsung TV connection…' };
+  const update = (percent, stage, message) => { state.retroInstall = { running: true, done: false, percent, stage, message }; };
+  try {
+    if (!state.manualHost) throw new Error('Enter the Samsung TV IP address and connect first.');
+    const device = await connectManualTv(state.manualHost);
+    if (!device || !state.duid || !deviceConnection) throw new Error(state.discoveryMessage || 'Samsung TV connection failed.');
+    update(12, 'release', 'Checking the signed RetroTV build…');
+    const release = await fetchRetroRelease(true);
+    update(24, 'download', 'Downloading RetroTV signed WGT…');
+    const [wgt, checksumText] = await Promise.all([
+      downloadBuffer(release.packageUrl),
+      downloadBuffer(release.checksumUrl, 4096).then(buffer => buffer.toString('utf8')),
+    ]);
+    update(38, 'verify', 'Checking SHA-256, Tizen metadata and Samsung TV certificate…');
+    const checksumMatch = checksumText.match(/\\b([a-f0-9]{64})\\b/i);
+    if (!checksumMatch || crypto.createHash('sha256').update(wgt).digest('hex').toLowerCase() !== checksumMatch[1].toLowerCase()) {
+      throw new Error('RetroTV SHA-256 verification failed. Nothing was installed.');
+    }
+    const validated = verifySignedWgt(wgt, state.duid);
+    if (validated.appId !== 'RetroTV001.RetroTV') throw new Error('Unexpected RetroTV application ID; refusing installation.');
+    const remotePath = '/home/owner/share/tmp/sdk_tools/retrotv-' + crypto.randomBytes(5).toString('hex') + '.wgt';
+    update(54, 'transfer', 'Sending the verified RetroTV package to your TV…');
+    await pushFile(deviceConnection, remotePath, wgt);
+    try {
+      update(76, 'install', 'Installing RetroTV on Samsung TV…');
+      const output = await runRemoteCommand(deviceConnection, 'vd_appinstall ' + validated.appId + ' ' + remotePath, 180000);
+      if (!/spend time|success(?:fully)?|install(?:ation)? completed|installed/i.test(output) || /install failed|error\\s*\\[/i.test(output)) {
+        throw new Error('The TV did not confirm RetroTV installation. ' + output);
+      }
+      state.retroInstall = { running: false, done: true, success: true, percent: 100, stage: 'complete',
+        message: 'RetroTV ' + validated.version + ' was installed. Open RetroTV from the TV Apps screen.',
+        appId: validated.appId, version: validated.version, output };
+      return state.retroInstall;
+    } finally {
+      if (deviceConnection && !deviceConnection._stream.destroyed) await runRemoteCommand(deviceConnection, 'rm -f ' + remotePath, 10000).catch(() => {});
+    }
+  } catch (error) {
+    state.retroInstall = { running: false, done: true, success: false, percent: 0, stage: 'error', message: error.message };
+    throw error;
+  }
+}
 
 function setInstall(percent, stage, message) {
   state.install = { running: true, done: false, percent, stage, message };
@@ -553,6 +624,10 @@ function publicStatus() {
     release: state.release ? { tag: state.release.tag, version: state.release.version } : null,
     releaseReady: Boolean(state.release),
     releaseMessage: state.releaseMessage,
+    retroRelease: state.retroRelease ? { tag: state.retroRelease.tag, version: state.retroRelease.version } : null,
+    retroReleaseReady: Boolean(state.retroRelease),
+    retroReleaseMessage: state.retroReleaseMessage,
+    retroInstall: state.retroInstall,
     install: state.install,
   };
 }
@@ -560,7 +635,7 @@ function publicStatus() {
 app.get('/', (_req, res) => res.redirect('/psp-installer'));
 app.get('/psp-installer', (_req, res) => res.sendFile(path.join(__dirname, 'ui', 'index.html')));
 app.get('/api/status', async (_req, res) => {
-  await fetchRelease(false).catch(() => null);
+  await Promise.all([fetchRelease(false).catch(() => null), fetchRetroRelease(false).catch(error => { state.retroReleaseMessage = error.message; })]);
   res.json({ ok: true, ...publicStatus() });
 });
 app.post('/api/connect', async (req, res) => {
@@ -579,6 +654,15 @@ app.post('/api/install', async (_req, res) => {
     res.json({ ok: true, install: result });
   } catch (error) {
     res.status(500).json({ ok: false, error: error.message, install: state.install });
+  }
+});
+app.post('/api/install/retrotv', async (_req, res) => {
+  if (state.install.running || state.retroInstall.running) return res.status(409).json({ ok: false, error: 'Another installation is already running.' });
+  try {
+    const result = await performRetroInstall();
+    res.json({ ok: true, install: result });
+  } catch (error) {
+    res.status(500).json({ ok: false, error: error.message, install: state.retroInstall });
   }
 });
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'psp-tv-installer', version: '1.0.0' }));
