@@ -23,8 +23,8 @@ h1{font-size:17px;line-height:1.15;letter-spacing:.07em;margin:0;font-weight:900
 .connect-row{display:flex;gap:8px}
 #tvip{flex:1;min-width:0;background:#091321;border:1px solid #344b67;border-radius:11px;padding:12px;color:#fff;font-size:15px;outline:none;letter-spacing:.04em}
 #tvip:focus{border-color:var(--cyan);box-shadow:0 0 0 2px #7ecbff20}
-#connect{border:0;border-radius:11px;background:linear-gradient(180deg,#80f0ca,#4bcaa7);padding:0 15px;min-width:112px;color:#06251c;font-weight:950;font-size:11px;letter-spacing:.08em;box-shadow:0 3px 0 #277d69;touch-action:manipulation}
-#connect:disabled{opacity:.55}.detail{font-size:11px;line-height:1.45;color:#91a4be;margin:9px 3px 0;min-height:16px}
+#connect{border:0;border-radius:11px;background:linear-gradient(180deg,#80f0ca,#4bcaa7);padding:0 15px;min-width:128px;color:#06251c;font-weight:950;font-size:11px;letter-spacing:.08em;box-shadow:0 3px 0 #277d69;touch-action:manipulation}
+#connect:disabled{opacity:.55}.ports-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px}.port-field{display:flex;flex-direction:column;gap:5px;color:#91a4be;font-size:9px;letter-spacing:.1em}.port-field input{width:100%;min-width:0;background:#091321;border:1px solid #344b67;border-radius:9px;padding:9px;color:#fff;font-size:14px;outline:none}.port-field input:focus{border-color:var(--cyan)}.detail{font-size:11px;line-height:1.45;color:#91a4be;margin:9px 3px 0;min-height:16px}
 .deck{margin-top:16px;padding:16px 13px 14px;border:1px solid #344963;border-radius:25px;background:linear-gradient(155deg,#263a55 0%,#192a42 30%,#101b2e 100%);box-shadow:inset 0 1px 0 #ffffff1e,0 17px 40px #0005;position:relative;overflow:hidden}
 .deck:before{content:"";position:absolute;inset:7px;border:1px solid #ffffff0a;border-radius:19px;pointer-events:none}
 .deck-label{display:flex;align-items:center;justify-content:space-between;margin:0 5px 13px;color:#a6b9d1;font-size:9px;letter-spacing:.19em;font-weight:850}
@@ -56,7 +56,8 @@ h1{font-size:17px;line-height:1.15;letter-spacing:.07em;margin:0;font-weight:900
   </header>
   <section class="connect-card">
     <div class="connect-title"><span>RETROARCH CONNECTION</span><span>UDP · NO BLUETOOTH</span></div>
-    <div class="connect-row"><input id="tvip" value="10.73.17.198" inputmode="decimal" aria-label="Samsung TV IP address" placeholder="TV IP address"><button id="connect" disabled>CONNECT TV</button></div>
+    <div class="connect-row"><input id="tvip" value="10.73.17.198" inputmode="decimal" aria-label="Samsung TV IP address" placeholder="TV IP address"><button id="connect" disabled>SET TV TARGET</button></div>
+    <div class="ports-row"><label class="port-field">RETROPAD BASE UDP PORT<input id="retropadport" type="number" min="1024" max="65535" value="55400" inputmode="numeric"></label><label class="port-field">NETWORK COMMANDS UDP PORT<input id="commandport" type="number" min="1024" max="65535" value="55355" inputmode="numeric"></label></div>
     <p id="detail" class="detail">Set the TV IP, then connect to RetroArch Network RetroPad on UDP 55400.</p>
   </section>
   <section class="deck" aria-label="Nintendo DS style controls">
@@ -80,7 +81,7 @@ h1{font-size:17px;line-height:1.15;letter-spacing:.07em;margin:0;font-weight:900
     <div class="center-controls"><button class="utility" data-key="KEY_2" data-mode="click">SELECT</button><button class="utility" data-key="KEY_ENTER" data-mode="click">START</button></div>
     <div class="menu-row"><button class="menu" data-key="KEY_PLAYPAUSE" data-mode="click">RETROARCH MENU</button></div>
   </section>
-  <p class="help"><strong>Hold:</strong> D-pad / A B X Y / L R &nbsp;·&nbsp; <strong>Tap:</strong> Select / Start / Menu<br>TV and phone must share the same hotspot. In RetroArch, enable Settings → Network → Network RetroPad and User 1. Keep Base Port at <strong>55400</strong>. Network Commands must be ON for the Menu button.</p>
+  <p class="help"><strong>Hold:</strong> D-pad / A B X Y / L R &nbsp;·&nbsp; <strong>Tap:</strong> Select / Start / Menu<br>TV and phone must share the same hotspot. In RetroArch, enable Network RetroPad and its User 1 receiver. User 1 listens at Base Port + 0 (default <strong>55400</strong>). Network Commands (default UDP <strong>55355</strong>) is only for the Menu button. Device Index / N/A refers to a physical pad, not this network input.</p>
 </main>
 <script>
 (function(){
@@ -92,8 +93,8 @@ var inputSocket=null,localReady=false,retryDelay=300,retryTimer=null;
 var heldControls=new Set();
 
 function showStatus(s,d){
-  stateEl.textContent=s==='connected'?'TV CONNECTED':s==='waiting'?'ALLOW ON TV':s==='connecting'?'CONNECTING…':s==='error'?'TV ERROR':s==='disconnected'?'TV DISCONNECTED':s.toUpperCase();
-  stateEl.className='state '+(s==='connected'?'good':s==='waiting'?'wait':s==='error'?'bad':'');
+  stateEl.textContent=s==='target-set'?'TARGET SET':s==='ready'?'LOCAL READY':s==='connecting'?'SETTING…':s==='error'?'ERROR':s==='disconnected'?'TARGET CLEARED':s.toUpperCase();
+  stateEl.className='state '+(s==='target-set'?'good':s==='error'?'bad':'');
   if(d)detail.textContent=d;
 }
 function applyStatus(x){if(x)showStatus(x.state||'disconnected',x.detail||'');}
@@ -107,7 +108,7 @@ function openLocalChannel(){
   try{inputSocket=new WebSocket(localUrl());}catch(e){scheduleReconnect();return;}
   inputSocket.onopen=function(){
     localReady=true;retryDelay=300;connectButton.disabled=false;
-    detail.textContent='Fast phone-to-Termux input channel ready. Connect to the TV once.';
+    detail.textContent='Local input channel ready. Set the TV target; UDP does not use a pairing popup.';
   };
   inputSocket.onmessage=function(event){
     var data;try{data=JSON.parse(event.data);}catch(e){return;}
@@ -134,8 +135,8 @@ function post(path,data){
 connectButton.addEventListener('click',function(){
   if(!localReady||connectButton.disabled)return;
   connectButton.disabled=true;
-  showStatus('connecting','Connecting to the Samsung TV. Accept the remote-control permission popup if it appears.');
-  post('/api/connect',{ip:document.getElementById('tvip').value.trim()})
+  showStatus('connecting','Setting the RetroArch UDP target. No Samsung remote permission popup is used.');
+  post('/api/connect',{ip:document.getElementById('tvip').value.trim(),retropadBasePort:document.getElementById('retropadport').value,networkCommandPort:document.getElementById('commandport').value})
     .then(applyStatus).catch(function(e){showStatus('error',e.message);})
     .then(function(){connectButton.disabled=!localReady;});
 });
