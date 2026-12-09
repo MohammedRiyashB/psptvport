@@ -528,7 +528,7 @@ async function performRetroInstall() {
       downloadBuffer(release.checksumUrl, 4096).then(buffer => buffer.toString('utf8')),
     ]);
     update(38, 'verify', 'Checking SHA-256, Tizen metadata and Samsung TV certificate…');
-    const checksumMatch = checksumText.match(/\\b([a-f0-9]{64})\\b/i);
+    const checksumMatch = checksumText.match(/\b([a-f0-9]{64})\b/i);
     if (!checksumMatch || crypto.createHash('sha256').update(wgt).digest('hex').toLowerCase() !== checksumMatch[1].toLowerCase()) {
       throw new Error('RetroTV SHA-256 verification failed. Nothing was installed.');
     }
@@ -540,7 +540,7 @@ async function performRetroInstall() {
     try {
       update(76, 'install', 'Installing RetroTV on Samsung TV…');
       const output = await runRemoteCommand(deviceConnection, 'vd_appinstall ' + validated.appId + ' ' + remotePath, 180000);
-      if (!/spend time|success(?:fully)?|install(?:ation)? completed|installed/i.test(output) || /install failed|error\\s*\\[/i.test(output)) {
+      if (!/spend time|success(?:fully)?|install(?:ation)? completed|installed/i.test(output) || /install failed|error\s*\[/i.test(output)) {
         throw new Error('The TV did not confirm RetroTV installation. ' + output);
       }
       state.retroInstall = { running: false, done: true, success: true, percent: 100, stage: 'complete',
