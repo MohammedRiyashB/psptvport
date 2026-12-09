@@ -165,6 +165,7 @@ function bindControl(el){
   el.addEventListener('contextmenu',function(e){e.preventDefault();});
 }
 function releaseVisuals(){
+  heldControls.forEach(function(key){sendKey(key,'release');});
   document.querySelectorAll('[data-key].pressed').forEach(function(el){el.classList.remove('pressed');});
   heldControls.clear();
 }
