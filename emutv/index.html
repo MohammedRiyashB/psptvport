@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>EmuTV</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="home" class="screen">
+    <header><div class="brand">Emu<span>TV</span></div><div class="tag">RETRO GAMING FOR YOUR TV</div></header>
+    <section class="panel">
+      <h1>Choose a game</h1>
+      <p class="hint">Open a legally obtained game file from USB or available device storage.</p>
+      <label class="field-label" for="core">SYSTEM</label>
+      <select id="core">
+        <option value="nes">Nintendo Entertainment System</option>
+        <option value="snes">Super Nintendo</option>
+        <option value="gb">Game Boy</option>
+        <option value="gba">Game Boy Advance</option>
+        <option value="segaMD">Sega Mega Drive</option>
+        <option value="arcade">Arcade (FBNeo)</option>
+      </select>
+      <label class="field-label" for="rom">GAME FILE</label>
+      <input id="rom" type="file" accept=".nes,.sfc,.smc,.gb,.gbc,.gba,.gen,.md,.bin,.zip">
+      <button id="launch" type="button">START GAME</button>
+      <p id="status" role="status">Select a system and game file to begin.</p>
+    </section>
+    <footer>EmuTV · Homebrew frontend · Game files and BIOS are not included</footer>
+  </main>
+  <section id="player-screen" class="player-screen hidden">
+    <div class="player-top"><button id="back" type="button">← BACK</button><span>EmuTV</span></div>
+    <div id="game" class="game"></div>
+  </section>
+  <script src="app.js"></script>
+</body>
+</html>
