@@ -3,7 +3,7 @@ name: Build and sign RetroTV WGT
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, feature/ppsspp-inspired-auto-installer]
     paths:
       - '.github/workflows/build-retrotv.yml'
 
