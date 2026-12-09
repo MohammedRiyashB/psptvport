@@ -109,12 +109,12 @@ async function connectTv() {
   connecting = true;
   $('connectButton').disabled = true;
   $('connectButton').textContent = 'CONNECTING…';
-  $('connectHint').textContent = 'Connecting directly to ' + ip + ':26101 and reading the TV identity…';
+  $('connectHint').textContent = 'Connecting to ' + ip + ':26101 and checking Samsung system information…';
   $('resultPanel').hidden = true;
   try {
     const data = await api('/api/connect', { method: 'POST', body: JSON.stringify({ ip }) });
     renderStatus(data);
-    $('connectHint').textContent = 'TV connected and DUID verified.';
+    $('connectHint').textContent = 'TV connection verified. Signing-profile DUID is ready.';
   } catch (error) {
     setPill('error', 'CONNECTION FAILED');
     $('deviceName').textContent = error.message;
