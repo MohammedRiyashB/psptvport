@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#0b1020">
+<title>RetroArch Phone Controller</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1020;color:#f4f7ff;font-family:system-ui,Arial,sans-serif;touch-action:pan-y}
+.wrap{max-width:620px;margin:auto;padding:16px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+h1{font-size:20px;margin:0}.pill{font-size:12px;color:#9cb4ce}.connect{display:flex;gap:8px;margin-top:15px}
+input,select{min-width:0;flex:1;padding:12px;border:1px solid #35445d;border-radius:10px;background:#162238;color:#fff;font-size:16px}
+.connect button{padding:12px 16px;border:0;border-radius:10px;background:#6be0bd;color:#071a17;font-weight:900}
+.note{font-size:12px;line-height:1.5;color:#a7b5ca;margin:12px 0}.pad{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:center;margin-top:20px}
+.dpad{display:grid;grid-template-columns:repeat(3,minmax(48px,66px));grid-template-rows:repeat(3,58px);gap:5px;justify-content:start}
+.face{display:grid;grid-template-columns:repeat(2,minmax(50px,66px));grid-template-rows:repeat(2,60px);gap:9px;justify-content:end;transform:rotate(8deg)}
+.key{border:0;border-radius:15px;background:#20324d;color:#fff;font-weight:900;font-size:19px;box-shadow:0 3px 0 #111b2a;touch-action:none;user-select:none;-webkit-user-select:none}
+.key:active,.key.down{background:#69dabb;color:#071a17;transform:translateY(2px)}
+.dpad .up{grid-column:2}.dpad .left{grid-column:1;grid-row:2}.dpad .mid{grid-column:2;grid-row:2;background:#142239;font-size:11px}.dpad .right{grid-column:3;grid-row:2}.dpad .down{grid-column:2;grid-row:3}
+.face .key{border-radius:50%;font-size:18px}.meta{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:24px}
+.meta .key{height:48px;font-size:13px}.menu{margin-top:10px;width:100%;height:42px;font-size:12px}
+.foot{font-size:11px;line-height:1.5;color:#8193ac;margin-top:18px}.good{color:#75e4c2}.bad{color:#ffb7a9}
+@media(max-width:390px){.wrap{padding:12px}.pad{gap:6px}.dpad{grid-template-columns:repeat(3,52px);grid-template-rows:repeat(3,52px)}.face{grid-template-columns:repeat(2,52px);grid-template-rows:repeat(2,52px);gap:6px}.meta{gap:5px}}
+</style>
+</head>
+<body>
+<main class="wrap">
+<header class="top"><h1>🎮 RetroArch Controller</h1><span id="state" class="pill">Disconnected</span></header>
+<div class="connect"><input id="tvip" value="10.73.17.198" inputmode="decimal" aria-label="TV IP address" placeholder="TV IP address"><button id="connect">CONNECT</button></div>
+<div class="connect">
+<select id="profile">
+<option>Nintendo DS · melonDS</option>
+<option>Arcade · FinalBurn Neo</option>
+<option>NES / SNES</option>
+<option>Game Boy / GBA</option>
+</select>
+</div>
+<p id="detail" class="note">Connect your phone and TV to the same hotspot. If the TV asks, choose Allow.</p>
+<section class="pad">
+<div class="dpad">
+<button class="key up" data-code="KEY_UP">▲</button>
+<button class="key left" data-code="KEY_LEFT">◀</button>
+<button class="key mid" data-code="KEY_0">MENU</button>
+<button class="key right" data-code="KEY_RIGHT">▶</button>
+<button class="key down" data-code="KEY_DOWN">▼</button>
+</div>
+<div class="face">
+<button class="key" data-code="KEY_BLUE">X</button>
+<button class="key" data-code="KEY_RED">A</button>
+<button class="key" data-code="KEY_YELLOW">Y</button>
+<button class="key" data-code="KEY_GREEN">B</button>
+</div>
+</section>
+<div class="meta">
+<button class="key" data-code="KEY_1">L</button>
+<button class="key" data-code="KEY_2" data-repeat="no">SELECT</button>
+<button class="key" data-code="KEY_3">R</button>
+<button class="key" data-code="KEY_ENTER" data-repeat="no">START / OK</button>
+</div>
+<button class="key menu" data-code="KEY_PLAYPAUSE" data-repeat="no">RETROARCH MENU / PLAY-PAUSE</button>
+<p class="foot">This sends Samsung TV remote-key events over local Wi-Fi (not Bluetooth HID). In RetroArch, use Settings → Input → RetroPad Binds → Port 1 Controls to bind the coloured/number keys to A/B/X/Y/L/R/Start/Select. The TV Back key is not assigned because it may exit RetroArch. melonDS touchscreen/stylus is not provided. 3DS is not included because no 3DS core appeared in your current Core Downloader list.</p>
+</main>
+<script>
+(function(){
+var state=document.getElementById('state');
+var detail=document.getElementById('detail');
+var busy=false;
+function show(s,d){
+  state.textContent=s;
+  detail.textContent=d;
+  state.className='pill '+(s==='Connected'?'good':s==='Error'?'bad':'');
+}
+function post(path,data){
+  return fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data||{})})
+    .then(function(r){return r.json().then(function(x){if(!r.ok)throw new Error(x.error||'Request failed');return x;});});
+}
+document.getElementById('connect').addEventListener('click',function(){
+  if(busy)return;
+  busy=true;
+  show('Connecting…','Trying the TV. Accept the remote-control popup on the TV if it appears.');
+  post('/api/connect',{ip:document.getElementById('tvip').value.trim()})
+    .then(function(x){show('Connected',x.detail||'Phone controller ready.');})
+    .catch(function(e){show('Error',e.message);})
+    .then(function(){busy=false;});
+});
+function send(code){
+  post('/api/key',{key:code}).catch(function(e){show('Disconnected',e.message);});
+}
+var active=new Map();
+function stop(el){
+  var item=active.get(el);
+  if(!item)return;
+  if(item.timer)clearInterval(item.timer);
+  active.delete(el);
+  el.classList.remove('down');
+}
+Array.prototype.forEach.call(document.querySelectorAll('[data-code]'),function(el){
+  function start(e){
+    if(e)e.preventDefault();
+    if(active.has(el))return;
+    el.classList.add('down');
+    var code=el.getAttribute('data-code');
+    send(code);
+    var timer=el.getAttribute('data-repeat')==='no'?null:setInterval(function(){send(code);},150);
+    active.set(el,{timer:timer});
+  }
+  function end(e){if(e)e.preventDefault();stop(el);}
+  el.addEventListener('pointerdown',start);
+  el.addEventListener('pointerup',end);
+  el.addEventListener('pointercancel',end);
+  el.addEventListener('pointerleave',end);
+  el.addEventListener('contextmenu',function(e){e.preventDefault();});
+});
+window.addEventListener('blur',function(){
+  active.forEach(function(v,k){if(v.timer)clearInterval(v.timer);k.classList.remove('down');});
+  active.clear();
+});
+window.setInterval(function(){
+  fetch('/api/status',{cache:'no-store'})
+    .then(function(r){return r.json();})
+    .then(function(x){
+      if(x.connected){if(state.textContent!=='Connected')show('Connected',x.detail);}
+      else if(x.state==='waiting')show('Allow on TV',x.detail);
+      else if(x.state==='error')show('Error',x.detail);
+      else if(x.state==='disconnected'&&state.textContent==='Connected')show('Disconnected',x.detail);
+    }).catch(function(){});
+},1000);
+})();
+</script>
+</body>
+</html>
