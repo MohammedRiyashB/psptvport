@@ -283,7 +283,7 @@ async function getDeviceDuid(client) {
       if (error) return reject(error);
       const info = Buffer.concat(chunks);
       if (info.length < 256) return reject(new Error('TV answered SDB, but returned incomplete system information.'));
-      const platform = info.subarray(192, 256).toString('utf8').replace(/\\0/g, '').trim();
+      const platform = info.subarray(192, 256).toString('utf8').replace(/\0/g, '').trim();
       if (!platform.startsWith('5.5')) {
         return reject(new Error('Connected device reports Tizen ' + (platform || 'unknown') + ', not the required Tizen 5.5 TV.'));
       }
