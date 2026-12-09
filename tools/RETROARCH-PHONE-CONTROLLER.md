@@ -1,16 +1,17 @@
-# DS Link Controller — Samsung Tizen / RetroArch
+# RetroArch Network RetroPad Phone Controller
 
-A phone touch controller for RetroArch on a Samsung Tizen TV. It uses the TV's local Samsung remote-control WebSocket API, not Bluetooth HID.
+A touch controller for RetroArch on Samsung Tizen TV. It sends native RetroArch Network RetroPad input over UDP from the Android phone through the local Termux server. It does not use Samsung TV Remote WebSocket ports 8001/8002 or Bluetooth HID.
 
-## Low-latency changes
+## RetroArch TV setup
 
-- The browser opens one persistent WebSocket to the local Termux server at /input.
-- Button events use that connection; the page no longer sends an HTTP request for every press.
-- The old 150 ms repeat timer and 1-second status polling loop are removed.
-- D-pad, A/B/X/Y and L/R send explicit Press and Release events.
-- Select, Start and RetroArch Menu send a single Click.
-- Connection status is pushed to the browser over the same local WebSocket.
-- If the browser disconnects while a key is held, the server releases that key.
+On the TV, in RetroArch:
+
+1. Settings → Network → enable **Network RetroPad**.
+2. Enable the Network RetroPad receiver for **User 1** (Port 1).
+3. Set **Network RetroPad Base Port** to `55400`.
+4. Enable **Network Commands** if you want the on-screen RetroArch Menu button to send `MENU_TOGGLE`. Its default UDP port is `55355`.
+
+The Network RetroPad input port is separate from Netplay TCP port `55435`. Do not use the Netplay port for this controller.
 
 ## Run on Android / Termux
 
@@ -24,25 +25,34 @@ A phone touch controller for RetroArch on a Samsung Tizen TV. It uses the TV's l
     npm install ws
     node server.js
 
-Open http://localhost:8788 in Chrome on the same phone. Keep Termux open. The phone and TV must remain on the same Wi-Fi hotspot.
+Open `http://localhost:8788` in Chrome on the same phone. Keep Termux open. Phone and TV must stay on the same Wi-Fi hotspot.
 
-Default TV IP: 10.73.17.198. Change it on the page if the TV's address changes.
+Default TV IP: `10.73.17.198`. Enter the TV's current IP in the controller page if it changes.
+
+Optional environment variables:
+
+- `TV_IP`: default TV address.
+- `RETROPAD_PORT`: default `55400` (User 1).
+- `NETWORK_COMMAND_PORT`: default `55355`.
 
 ## Button mapping
 
-| Touch control | Samsung TV key |
+| Touch control | RetroPad input |
 |---|---|
-| D-pad | KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT |
-| A / B / X / Y | KEY_RED / KEY_GREEN / KEY_BLUE / KEY_YELLOW |
-| L / R | KEY_1 / KEY_3 |
-| Select | KEY_2 |
-| Start | KEY_ENTER |
-| RetroArch Menu | KEY_PLAYPAUSE |
+| D-pad | Up / Down / Left / Right |
+| A | RetroPad A |
+| B | RetroPad B |
+| X | RetroPad X |
+| Y | RetroPad Y |
+| L / R | L / R |
+| Select | Select |
+| Start | Start |
+| RetroArch Menu | `MENU_TOGGLE` over Network Commands |
 
-If the keys are not mapped by the installed RetroArch build, open Settings → Input → RetroPad Binds → Port 1 Controls and bind the TV keys. A TV remote WebSocket connection does not guarantee every remote key is mapped by RetroArch.
+The server sends RetroArch's `remote_joypad_message` datagram format to the TV: player port 0 (User 1), joypad device, index 0, button ID and pressed/released state. Held buttons send explicit press and release states. The menu button uses the separate Network Commands interface.
 
-## Limits
+## Important limitations
 
-- Nintendo DS touchscreen/stylus coordinates are not sent by Samsung's remote-key API. This page provides the physical DS button set, not a stylus digitizer.
-- The skin is an original responsive DS-style layout using common DS control placement. No proprietary DraStic source code or app artwork is bundled.
-- The exact ds.zip mentioned by the project owner was not present in this repository branch or as an attached file during this update. A separate ZIP needs to be added to the repository or its GitHub URL provided before its exact assets can be matched.
+- UDP has no connection handshake or acknowledgement. The page can confirm that it is configured to send to the selected TV IP, but only a button test in RetroArch can confirm that the TV is receiving input.
+- This is a physical RetroPad button controller. It does not currently send Nintendo DS touchscreen/stylus coordinates.
+- If input does not appear, verify that Network RetroPad and its User 1 receiver are enabled on the TV, the TV IP is correct, and the TV and phone are on the same hotspot.
