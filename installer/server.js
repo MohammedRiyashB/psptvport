@@ -25,7 +25,7 @@ const commands = AdbPacket.commands;
 
 app.disable('x-powered-by');
 app.use(express.json({ limit: '16kb' }));
-app.use(express.static(path.join(__dirname, 'ui'), { index: false, etag: true, maxAge: '1h' }));
+app.use(express.static(path.join(__dirname, 'ui'), { index: false, etag: false, maxAge: 0, setHeaders(res) { res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate'); } }));
 
 const state = {
   discovery: 'starting',
