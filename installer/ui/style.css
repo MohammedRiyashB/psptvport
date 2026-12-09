@@ -20,3 +20,13 @@ h1{margin:18px 0 12px;font-size:clamp(34px,7.2vw,54px);line-height:1.07;letter-s
 .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:22px 4px 26px}.step{display:flex;align-items:center;gap:9px;opacity:.5;transition:opacity .2s ease}.step.active,.step.done{opacity:1}.step>span{width:26px;height:26px;flex:0 0 26px;display:grid;place-items:center;border:1px solid rgba(139,178,216,.24);border-radius:9px;color:#8da9c5;font-size:9px;font-weight:700}.step.active>span{border-color:rgba(67,215,232,.45);color:#83e6ee;background:rgba(67,215,232,.09)}.step.done>span{border-color:rgba(80,217,172,.36);color:var(--ok);background:rgba(80,217,172,.09)}.step div{display:flex;flex-direction:column;gap:3px;min-width:0}.step strong{font-size:10px;letter-spacing:.3px}.step small{font-size:9px;color:#8196b0;white-space:nowrap}
 .footer{display:flex;justify-content:space-between;gap:16px;margin-top:auto;padding-top:17px;border-top:1px solid rgba(144,174,208,.1);color:#637d9b;font-size:8px;letter-spacing:1.5px;font-weight:700}[hidden]{display:none!important}
 @media(max-width:560px){.app-shell{width:min(100% - 28px,660px);padding:20px 0 14px}.hero{padding:51px 0 25px}h1{letter-spacing:-1.8px}.hero-copy{font-size:13px}.install-card{padding:18px;border-radius:18px}.steps{gap:7px;padding:19px 0 22px}.step{gap:6px}.step>span{width:23px;height:23px;flex-basis:23px}.step small{font-size:8px}.footer{font-size:7px;letter-spacing:1px}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+
+.manual-connect{padding:0 0 17px;border-bottom:1px solid var(--line)}
+.manual-connect>label{display:block;margin-bottom:9px;color:#6f89a8;font-size:9px;letter-spacing:1.5px;font-weight:700}
+.ip-entry{display:flex;gap:9px}
+.ip-entry input{min-width:0;flex:1;height:46px;padding:0 13px;border:1px solid rgba(124,169,214,.25);border-radius:11px;background:rgba(5,15,29,.72);color:var(--text);font:12px ui-monospace,monospace;outline:none}
+.ip-entry input:focus{border-color:rgba(67,215,232,.7);box-shadow:0 0 0 3px rgba(67,215,232,.09)}
+.ip-entry button{flex:0 0 auto;padding:0 14px;border:1px solid rgba(67,215,232,.35);border-radius:11px;background:rgba(38,153,177,.16);color:#9cecf0;font-size:10px;font-weight:800;letter-spacing:.7px}
+.ip-entry button:disabled{opacity:.5}
+.manual-connect>small{display:block;margin-top:8px;color:var(--muted);font-size:10px;line-height:1.45}
+@media(max-width:420px){.ip-entry{flex-direction:column}.ip-entry button{min-height:43px}}
