@@ -71,7 +71,7 @@ function setState(next, message) {
 }
 
 function validIPv4(ip) {
-  if (!/^(\\d{1,3}\\.){3}\\d{1,3}$/.test(ip)) return false;
+  if (!/^(\d{1,3}\.){3}\d{1,3}$/.test(ip)) return false;
   return ip.split('.').every(part => Number(part) >= 0 && Number(part) <= 255);
 }
 
