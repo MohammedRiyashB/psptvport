@@ -1,39 +1,46 @@
 # RetroArch Network RetroPad Phone Controller
 
-A touch controller for RetroArch on Samsung Tizen TV. It sends native RetroArch Network RetroPad input over UDP from the Android phone through the local Termux server. It does not use Samsung TV Remote WebSocket ports 8001/8002 or Bluetooth HID.
+A phone touch controller for RetroArch on Samsung Tizen TV. The Android phone sends native RetroArch Remote RetroPad messages over UDP through a small local Termux web server. It does not use Samsung TV Remote WebSocket ports 8001/8002, Bluetooth HID, or Netplay.
 
-## RetroArch TV setup
+## TV setup
 
 On the TV, in RetroArch:
 
-1. Settings → Network → enable **Network RetroPad**.
-2. Enable the Network RetroPad receiver for **User 1** (Port 1).
-3. Set **Network RetroPad Base Port** to `55400`.
-4. Enable **Network Commands** if you want the on-screen RetroArch Menu button to send `MENU_TOGGLE`. Its default UDP port is `55355`.
+1. Open **Settings → Network**.
+2. Turn **Network RetroPad** ON.
+3. Enable the **User 1** Network RetroPad receiver (Port 1).
+4. Set **Network RetroPad Base Port** to `55400`. User 1 is zero-based index 0, so its actual listening port is Base Port + 0 = UDP `55400`.
+5. Turn **Network Commands** ON only if you want the controller's RetroArch Menu button. Its default UDP port is `55355`.
 
-The Network RetroPad input port is separate from Netplay TCP port `55435`. Do not use the Netplay port for this controller.
+Keep Netplay TCP port `55435` separate. It is not used by this phone controller. Do not set the Network Commands port to the RetroPad port: they are separate UDP interfaces.
 
-## Run on Android / Termux
+**Device Index / Device Name = N/A is not the Network RetroPad receiver.** Those Port 1 Controls fields describe a locally attached physical controller. RetroArch merges Network RetroPad input into User 1 separately, so a physical Device Index does not need to be selected for this network controller.
 
-    mkdir -p ~/retroarch-phone-controller
-    cd ~/retroarch-phone-controller
+If the optional **Network RetroPad: First Sender Only** setting exists, leave it OFF for initial testing. When ON, the first sender's IP address is remembered until RetroArch restarts.
 
-    curl -fsSL https://raw.githubusercontent.com/MohammedRiyashB/psptvport/feature/retroarch-ds-controller-smooth/tools/retroarch-phone-controller.js -o server.js
-    curl -fsSL https://raw.githubusercontent.com/MohammedRiyashB/psptvport/feature/retroarch-ds-controller-smooth/tools/retroarch-phone-controller.html -o retroarch-phone-controller.html
+## Update and run on Android / Termux
 
-    test -f package.json || npm init -y
-    npm install ws
-    node server.js
+The updater downloads the latest server and web page from this branch, keeps the old files as `.bak` backups, checks the Node.js syntax, and installs the existing `ws` dependency.
 
-Open `http://localhost:8788` in Chrome on the same phone. Keep Termux open. Phone and TV must stay on the same Wi-Fi hotspot.
+Run this single command in Termux:
 
-Default TV IP: `10.73.17.198`. Enter the TV's current IP in the controller page if it changes.
+    curl -fsSL https://raw.githubusercontent.com/MohammedRiyashB/psptvport/feature/retroarch-ds-controller-smooth/tools/update-retroarch-phone-controller.sh | bash
 
-Optional environment variables:
+Then start the controller:
 
-- `TV_IP`: default TV address.
-- `RETROPAD_PORT`: default `55400` (User 1).
-- `NETWORK_COMMAND_PORT`: default `55355`.
+    cd ~/retroarch-phone-controller && node server.js
+
+Open `http://localhost:8788` in Chrome on the same phone. Keep Termux open while playing. The phone and TV must remain on the same Wi-Fi hotspot.
+
+Default TV IP: `10.73.17.198`. Enter the TV's current IP on the page if it changes.
+
+## Ports shown in the phone page
+
+- **RetroPad Base UDP Port:** `55400` by default. This is the receiver for User 1.
+- **Network Commands UDP Port:** `55355` by default. Used only by the RetroArch Menu button.
+- **Netplay TCP port:** not used by this controller.
+
+Both UDP ports can be changed in the phone page to match the TV's actual settings. Do not confuse the Netplay TCP port with either UDP port.
 
 ## Button mapping
 
@@ -49,10 +56,11 @@ Optional environment variables:
 | Start | Start |
 | RetroArch Menu | `MENU_TOGGLE` over Network Commands |
 
-The server sends RetroArch's `remote_joypad_message` datagram format to the TV: player port 0 (User 1), joypad device, index 0, button ID and pressed/released state. Held buttons send explicit press and release states. The menu button uses the separate Network Commands interface.
+The server sends the 20-byte little-endian RetroArch remote message: player/user index 0, joypad device, index 0, button ID, pressed/released state, and the required trailing structure padding. It sends press and release states separately. Held controls are released when the browser input connection closes or the server is stopped.
 
-## Important limitations
+## Important limits and troubleshooting
 
-- UDP has no connection handshake or acknowledgement. The page can confirm that it is configured to send to the selected TV IP, but only a button test in RetroArch can confirm that the TV is receiving input.
-- This is a physical RetroPad button controller. It does not currently send Nintendo DS touchscreen/stylus coordinates.
-- If input does not appear, verify that Network RetroPad and its User 1 receiver are enabled on the TV, the TV IP is correct, and the TV and phone are on the same hotspot.
+- UDP is fire-and-forget: it has no connection handshake or acknowledgement. **TARGET SET** means the phone has selected the TV address and ports; it does not prove the TV received a packet. Test a button while a game is running.
+- If buttons do not work, check the correct TV IP, the shared hotspot, Network RetroPad ON, and User 1 receiver ON. Also verify the Base Port shown on the page matches the TV.
+- The Menu button uses Network Commands, not the RetroPad UDP port. If only the Menu button fails, check Network Commands ON and its UDP port.
+- This controller currently sends physical RetroPad buttons only. Nintendo DS touchscreen/stylus coordinates and analog-stick gestures are not implemented in this build.
