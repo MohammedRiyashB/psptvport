@@ -30,3 +30,10 @@ h1{margin:18px 0 12px;font-size:clamp(34px,7.2vw,54px);line-height:1.07;letter-s
 .ip-entry button:disabled{opacity:.5}
 .manual-connect>small{display:block;margin-top:8px;color:var(--muted);font-size:10px;line-height:1.45}
 @media(max-width:420px){.ip-entry{flex-direction:column}.ip-entry button{min-height:43px}}
+
+/* Separate RetroTV installer card */
+.retro-card{margin-top:16px;border-color:rgba(132,111,255,.24);background:linear-gradient(145deg,rgba(20,28,53,.98),rgba(12,21,38,.98))}
+.retro-card .release-icon{background:rgba(158,121,255,.13);border-color:rgba(158,121,255,.2);color:#c7b5ff}
+.retro-description{margin:-3px 0 17px;color:var(--muted);font-size:11px;line-height:1.6}
+.retro-install-button{border-color:rgba(183,157,255,.5);background:linear-gradient(100deg,#7652cf,#586fe0 70%,#367fbc);box-shadow:0 10px 30px rgba(111,83,203,.18),inset 0 1px rgba(255,255,255,.2)}
+#retroProgressDetail{margin:9px 0 0;color:var(--muted);font-size:10px}
