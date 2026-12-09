@@ -55,10 +55,10 @@ h1{font-size:17px;line-height:1.15;letter-spacing:.07em;margin:0;font-weight:900
     <div id="state" class="state">LOCAL LINK…</div>
   </header>
   <section class="connect-card">
-    <div class="connect-title"><span>RETROARCH CONNECTION</span><span>UDP · NO BLUETOOTH</span></div>
+    <div class="connect-title"><span>SAMSUNG TV + RETROARCH</span><span>REMOTE + UDP</span></div>
     <div class="connect-row"><input id="tvip" value="10.73.17.198" inputmode="decimal" aria-label="Samsung TV IP address" placeholder="TV IP address"><button id="connect" disabled>SET TV TARGET</button></div>
     <div class="ports-row"><label class="port-field">RETROPAD BASE UDP PORT<input id="retropadport" type="number" min="1024" max="65535" value="55400" inputmode="numeric"></label><label class="port-field">NETWORK COMMANDS UDP PORT<input id="commandport" type="number" min="1024" max="65535" value="55355" inputmode="numeric"></label></div>
-    <p id="detail" class="detail">Set the TV IP, then connect to RetroArch Network RetroPad on UDP 55400.</p>
+    <p id="detail" class="detail">Connect to the Samsung TV and approve the Allow Access prompt. RetroPad game input uses UDP 55400.</p>
   </section>
   <section class="deck" aria-label="Nintendo DS style controls">
     <div class="deck-label"><span>RETROPAD · USER 1</span><span>● UDP 55400</span></div>
@@ -81,7 +81,7 @@ h1{font-size:17px;line-height:1.15;letter-spacing:.07em;margin:0;font-weight:900
     <div class="center-controls"><button class="utility" data-key="KEY_2" data-mode="click">SELECT</button><button class="utility" data-key="KEY_ENTER" data-mode="click">START</button></div>
     <div class="menu-row"><button class="menu" data-key="KEY_PLAYPAUSE" data-mode="click">RETROARCH MENU</button></div>
   </section>
-  <p class="help"><strong>Hold:</strong> D-pad / A B X Y / L R &nbsp;·&nbsp; <strong>Tap:</strong> Select / Start / Menu<br>TV and phone must share the same hotspot. In RetroArch, enable Network RetroPad and its User 1 receiver. User 1 listens at Base Port + 0 (default <strong>55400</strong>). Network Commands (default UDP <strong>55355</strong>) is only for the Menu button. Device Index / N/A refers to a physical pad, not this network input.</p>
+  <p class="help"><strong>Hold:</strong> D-pad / A B X Y / L R &nbsp;·&nbsp; <strong>Tap:</strong> Select / Start / Menu<br>TV and phone must share the same hotspot. Allow this controller on the Samsung TV. In RetroArch, enable Network RetroPad and User 1. User 1 listens at Base Port + 0 (default <strong>55400</strong>). Network Commands (default UDP <strong>55355</strong>) is only for the Menu button. Device Index / N/A refers to a physical pad, not this network input.</p>
 </main>
 <script>
 (function(){
@@ -108,7 +108,7 @@ function openLocalChannel(){
   try{inputSocket=new WebSocket(localUrl());}catch(e){scheduleReconnect();return;}
   inputSocket.onopen=function(){
     localReady=true;retryDelay=300;connectButton.disabled=false;
-    detail.textContent='Local input channel ready. Set the TV target; UDP does not use a pairing popup.';
+    detail.textContent='Local input ready. Connect to the Samsung TV and approve Allow Access.';
   };
   inputSocket.onmessage=function(event){
     var data;try{data=JSON.parse(event.data);}catch(e){return;}
@@ -135,7 +135,7 @@ function post(path,data){
 connectButton.addEventListener('click',function(){
   if(!localReady||connectButton.disabled)return;
   connectButton.disabled=true;
-  showStatus('connecting','Setting the RetroArch UDP target. No Samsung remote permission popup is used.');
+  showStatus('connecting','Connecting to Samsung TV. Approve Allow Access on the TV; RetroPad UDP will activate after authorization.');
   post('/api/connect',{ip:document.getElementById('tvip').value.trim(),retropadBasePort:document.getElementById('retropadport').value,networkCommandPort:document.getElementById('commandport').value})
     .then(applyStatus).catch(function(e){showStatus('error',e.message);})
     .then(function(){connectButton.disabled=!localReady;});
