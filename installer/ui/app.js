@@ -2,7 +2,7 @@ const $ = id => document.getElementById(id);
 let latestStatus = null;
 let polling = false;
 let installing = false;
-let connecting = false;
+let connecting = false;\nlet retroInstalling = false;
 
 async function api(url, options = {}) {
   const response = await fetch(url, {
@@ -53,7 +53,31 @@ function renderResult(install) {
     activateStep('stepInstall');
   }
 }
-function renderStatus(data) {
+
+function renderRetroProgress(install) {
+  $('retroProgressWrap').hidden = false;
+  const labels = { device: 'Reconnecting to TV', release: 'Preparing signed RetroTV build', download: 'Downloading RetroTV', verify: 'Verifying secure package', transfer: 'Transferring to TV', install: 'Installing RetroTV' };
+  $('retroProgressLabel').textContent = labels[install.stage] || 'Preparing RetroTV';
+  $('retroProgressPercent').textContent = (install.percent || 0) + '%';
+  $('retroProgressFill').style.width = (install.percent || 0) + '%';
+  $('retroProgressDetail').textContent = install.message || 'Please keep this page open.';
+}
+function renderRetroResult(install) {
+  $('retroProgressWrap').hidden = !install.success;
+  $('retroResultPanel').hidden = false;
+  $('retroResultPanel').classList.toggle('error', !install.success);
+  $('retroResultIcon').textContent = install.success ? '✓' : '!';
+  $('retroResultTitle').textContent = install.success ? 'RetroTV installation complete' : 'RetroTV installation stopped';
+  $('retroResultText').textContent = install.message;
+  $('retroButtonLabel').textContent = install.success ? 'RETRO TV INSTALLED' : 'TRY AGAIN';
+  $('retroInstallButton').disabled = Boolean(install.success);
+  if (install.success) {
+    $('retroProgressLabel').textContent = 'Complete';
+    $('retroProgressPercent').textContent = '100%';
+    $('retroProgressFill').style.width = '100%';
+  }
+}
+\nfunction renderStatus(data) {
   latestStatus = data;
   const ready = data.discovery === 'ready' && Boolean(data.device && data.duid);
   $('deviceName').textContent = ready ? data.device.model : (data.discoveryMessage || 'Enter your TV IP above');
@@ -72,7 +96,24 @@ function renderStatus(data) {
   $('releaseState').textContent = releaseReady ? 'READY' : 'WAITING';
   $('releaseState').className = 'release-state' + (releaseReady ? ' ready' : ' error');
 
-  $('connectButton').disabled = connecting || installing;
+  const retroReady = Boolean(data.retroReleaseReady);
+  $('retroReleaseName').textContent = 'RetroTV ' + (data.retroRelease?.version || '0.1.0');
+  $('retroReleaseMeta').textContent = retroReady ? 'Samsung-signed · SHA-256 checked before install' : (data.retroReleaseMessage || 'Waiting for signed build…');
+  $('retroReleaseState').textContent = retroReady ? 'READY' : 'WAITING';
+  $('retroReleaseState').className = 'release-state' + (retroReady ? ' ready' : ' error');
+  $('connectButton').disabled = connecting || installing || retroInstalling;
+  if (data.retroInstall?.running) {
+    retroInstalling = true;
+    $('retroButtonLabel').textContent = 'INSTALLING…';
+    $('retroInstallButton').disabled = true;
+    renderRetroProgress(data.retroInstall);
+  } else if (data.retroInstall?.done) {
+    retroInstalling = false;
+    renderRetroResult(data.retroInstall);
+  } else {
+    $('retroInstallButton').disabled = !(ready && retroReady) || retroInstalling || installing;
+    $('retroButtonLabel').textContent = ready ? (retroReady ? 'INSTALL RETRO TV' : 'RETRO TV BUILD NOT READY') : 'CONNECT TO YOUR TV FIRST';
+  }
   $('connectButton').textContent = connecting ? 'CONNECTING…' : (ready ? 'RECONNECT TO TV' : 'CONNECT TO TV');
   if (data.install?.running) {
     installing = true;
@@ -157,6 +198,6 @@ async function installApp() {
 }
 $('connectButton').addEventListener('click', connectTv);
 $('tvIpInput').addEventListener('keydown', event => { if (event.key === 'Enter') connectTv(); });
-$('installButton').addEventListener('click', installApp);
+$('installButton').addEventListener('click', installApp);\n$('retroInstallButton').addEventListener('click', installRetroApp);
 refreshStatus();
 setInterval(refreshStatus, 15000);
