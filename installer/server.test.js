@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseDevices, parseDuid, extractAppId, localSubnets } = require('./server');
+const { parseDevices, parseDuid, extractAppId, localSubnets, isValidManualTvIp } = require('./server');
 
 test('parseDevices returns only authorized device entries', () => {
   const result = parseDevices([
@@ -39,4 +39,12 @@ test('localSubnets scans only bounded private IPv4 ranges', () => {
   assert(subnets.every(hosts => hosts.every(host => !host.startsWith('127.') && !host.startsWith('8.'))));
   assert(subnets.some(hosts => hosts.includes('192.168.1.1')));
   assert(subnets.some(hosts => hosts.includes('10.2.3.1')));
+});
+
+test('manual TV IP accepts private IPv4 hotspot addresses only', () => {
+  assert.equal(isValidManualTvIp('10.73.17.198'), true);
+  assert.equal(isValidManualTvIp('192.168.1.50'), true);
+  assert.equal(isValidManualTvIp('8.8.8.8'), false);
+  assert.equal(isValidManualTvIp('not-an-ip'), false);
+  assert.equal(isValidManualTvIp('2001:db8::1'), false);
 });
