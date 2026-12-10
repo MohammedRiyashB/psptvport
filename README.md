@@ -1,42 +1,35 @@
-# CloudDeck Ubuntu Desktop
+---
+title: CloudDeck Ubuntu Desktop
+emoji: 🖥️
+colorFrom: indigo
+colorTo: blue
+sdk: docker
+app_port: 7860
+pinned: true
+license: mit
+hf_oauth: true
+hf_oauth_expiration_minutes: 480
+---
 
-**A browser-accessible Ubuntu 24.04 XFCE desktop hosted in your Hugging Face Space.**
+# CloudDeck — Ubuntu 24.04 Desktop
 
-This repository contains the Docker Space source in `space/`. It is designed for Android Chrome access through noVNC with Hugging Face OAuth sign-in.
+This GitHub repository is deployed **from its root** to the Hugging Face Space. Sign in with Hugging Face to access the browser desktop.
 
-## Your desktop
+## Desktop
+- Ubuntu 24.04 with XFCE.
+- Firefox, terminal, file manager and text editor.
+- 1280×800 browser desktop using noVNC.
+- Hugging Face OAuth gateway allows only the Space owner account `Earthaioa`.
+- VNC and WebSocket services are bound to container loopback and protected by the gateway.
 
-- Ubuntu 24.04 + XFCE desktop
-- Firefox, terminal, file manager and text editor
-- 1280×800 browser desktop through noVNC
-- Hugging Face OAuth login; only the Space owner account `Earthaioa` is authorized
-- VNC and WebSocket services stay on container loopback and are gated by the authenticated web gateway
+## Deployment
+The GitHub Actions workflow uploads this repository's root to:
+https://huggingface.co/spaces/Earthaioa/virtualpc_1
 
-Space: https://huggingface.co/spaces/Earthaioa/virtualpc_1
+Add a Hugging Face **write** token as the GitHub Actions repository secret `HF_TOKEN`. The workflow runs on pushes to `main` and can also be started manually from Actions.
 
-## Automatic deployment
+## Runtime limits
+This is a desktop container in a Hugging Face Space, not a dedicated permanent VM. Compute, GPU, runtime lifetime, network and persistent storage depend on the Space plan/provider. Container files are ephemeral unless persistent storage is enabled. Back up important files.
 
-The workflow `.github/workflows/deploy-space.yml` uploads `space/` to the Hugging Face Space whenever files under `space/` change on `main`.
-
-One-time requirement:
-
-1. Create a Hugging Face access token with **write** permission for `Earthaioa/virtualpc_1`.
-2. In GitHub, open **Settings → Secrets and variables → Actions → New repository secret**.
-3. Name the secret exactly `HF_TOKEN` and paste the token value.
-4. Run the **Deploy CloudDeck Space** workflow once, or push a change under `space/`.
-
-The token is stored only as a GitHub Actions secret. Never commit it to this repository.
-
-## Important platform limits
-
-This is an Ubuntu desktop container running inside a Hugging Face Space, not a dedicated permanent VM. Runtime lifetime, CPU/GPU resources, network capability and persistent storage depend on the Space plan/provider. The container filesystem is ephemeral unless persistent storage is separately enabled. Back up important files.
-
-The current Space repository is public, but desktop control is protected by Hugging Face OAuth and an account allow-list. For an additional layer, change the Space visibility to **Private** in Hugging Face Space Settings → Repository visibility.
-
-## Layout
-
-- `space/Dockerfile` — Ubuntu desktop image.
-- `space/auth_server.py` — Hugging Face OAuth session and account allow-list.
-- `space/nginx.conf` — authenticated HTTP and WebSocket gateway.
-- `space/supervisord.conf` — desktop and service startup.
-- `.github/workflows/deploy-space.yml` — GitHub-to-Hugging-Face deployment.
+## Access
+The Space is intended to be private. Only accounts granted access to the private Space can open it; the desktop gateway additionally checks the Hugging Face OAuth account allow-list.
