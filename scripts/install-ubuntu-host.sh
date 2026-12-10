@@ -122,9 +122,9 @@ echo "Create a unique VNC password now. Do not reuse your Steam password."
 echo "Classic VNC password authentication may use only the first 8 characters."
 if [[ -n "${CLOUDDECK_VNC_PASSWORD:-}" ]]; then
   if command -v tigervncpasswd >/dev/null 2>&1; then
-    printf '%s\\n%s\\nn\\n' "$CLOUDDECK_VNC_PASSWORD" "$CLOUDDECK_VNC_PASSWORD" | tigervncpasswd
+    printf '%s\n%s\nn\n' "$CLOUDDECK_VNC_PASSWORD" "$CLOUDDECK_VNC_PASSWORD" | tigervncpasswd
   elif command -v vncpasswd >/dev/null 2>&1; then
-    printf '%s\\n%s\\nn\\n' "$CLOUDDECK_VNC_PASSWORD" "$CLOUDDECK_VNC_PASSWORD" | vncpasswd
+    printf '%s\n%s\nn\n' "$CLOUDDECK_VNC_PASSWORD" "$CLOUDDECK_VNC_PASSWORD" | vncpasswd
   else
     echo "No TigerVNC password utility was found." >&2
     exit 1
