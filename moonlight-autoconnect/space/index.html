@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Moonlight Cloud Host — Test</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1020;color:#eef2ff;font:15px system-ui}header{padding:16px 20px;background:#141d33;border-bottom:1px solid #293653}h1{font-size:20px;margin:0}main{padding:16px;max-width:1100px;margin:auto}.bar{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:10px 0 16px}.state{background:#18243c;border:1px solid #33415f;padding:9px 12px;border-radius:10px}.ok{color:#70e5a5}.bad{color:#ff9c9c}iframe{width:100%;height:min(70vh,720px);border:1px solid #33415f;border-radius:12px;background:#000}.hint{color:#b7c3df;line-height:1.5}.warning{padding:12px;border:1px solid #806a32;background:#2a2415;border-radius:10px;margin:14px 0}a{color:#b9c9ff}button{background:#8097ff;color:#071024;border:0;border-radius:8px;padding:9px 12px;font-weight:700}
+</style></head><body>
+<header><h1>🌙 Moonlight Cloud Host — Linux + Sunshine test</h1></header>
+<main>
+<div class="bar"><span class="state" id="linux">Linux: checking…</span><span class="state" id="desktop">Desktop: checking…</span><span class="state" id="sunshine">Sunshine: checking…</span><button onclick="refresh()">Refresh status</button><a href="/api/logs" target="_blank">Runtime logs</a></div>
+<div class="warning"><b>Network test limitation:</b> this page can run Linux and Sunshine inside the Space, but Hugging Face's public Space URL is an HTTPS web endpoint. Moonlight needs direct Sunshine TCP and UDP ports. The Space URL is not a Moonlight host IP, so do not enter it in Moonlight.</div>
+<p class="hint">This embedded desktop is only for verifying that the Linux desktop starts. It is not the Moonlight video stream.</p>
+<iframe src="/vnc.html?autoconnect=true&resize=scale&path=websockify" allow="clipboard-read; clipboard-write"></iframe>
+<details><summary>Technical status JSON</summary><pre id="raw">Loading…</pre></details>
+</main>
+<script>
+async function refresh(){try{const r=await fetch('/api/status',{cache:'no-store'});const s=await r.json();const set=(id,label,ok)=>{const e=document.getElementById(id);e.textContent=label;e.className='state '+(ok?'ok':'bad')};set('linux','Linux: '+s.linux,true);set('desktop','Desktop: '+(s.desktop?'RUNNING':'NOT RUNNING'),s.desktop);set('sunshine','Sunshine: '+(s.sunshine?'RUNNING':'NOT RUNNING'),s.sunshine);document.getElementById('raw').textContent=JSON.stringify(s,null,2)}catch(e){document.getElementById('raw').textContent=String(e)}}refresh();setInterval(refresh,10000);
+</script></body></html>
