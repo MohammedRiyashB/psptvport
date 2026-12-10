@@ -1,0 +1,63 @@
+name: Deploy CloudDeck to Ubuntu host
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/**"
+      - ".github/workflows/deploy-ubuntu-host.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: clouddeck-ubuntu-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # This must be a persistent Ubuntu machine you own, registered as a
+    # GitHub self-hosted runner with the clouddeck-host label.
+    runs-on: [self-hosted, linux, x64, clouddeck-host]
+    timeout-minutes: 45
+    env:
+      CLOUDDECK_AUTO_CONFIRM: "1"
+      CLOUDDECK_VNC_PASSWORD: ${{ secrets.CLOUDDECK_VNC_PASSWORD }}
+    steps:
+      - name: Check out latest CloudDeck configuration
+        uses: actions/checkout@v4
+
+      - name: Verify host and required secret
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          if [[ -z "$CLOUDDECK_VNC_PASSWORD" ]]; then
+            echo "::error::Add CLOUDDECK_VNC_PASSWORD in repository Actions secrets."
+            exit 1
+          fi
+          if [[ "$( . /etc/os-release && echo "$ID" )" != "ubuntu" ]]; then
+            echo "::error::The self-hosted runner must use Ubuntu."
+            exit 1
+          fi
+          if [[ "$(dpkg --print-architecture)" != "amd64" ]]; then
+            echo "::error::The self-hosted runner must be x86-64/amd64."
+            exit 1
+          fi
+          sudo -n true
+
+      - name: Install or upgrade Ubuntu desktop, VNC, noVNC and Steam
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          chmod +x scripts/install-ubuntu-host.sh
+          ./scripts/install-ubuntu-host.sh
+
+      - name: Verify deployed services
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          sudo systemctl is-active --quiet ssh
+          sudo systemctl is-active --quiet tigervncserver@:1.service
+          sudo systemctl is-active --quiet clouddeck-novnc.service
+          echo "CloudDeck services are active on this self-hosted Ubuntu host."
