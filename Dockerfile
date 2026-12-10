@@ -17,11 +17,11 @@ RUN curl -fsSL "https://download.mozilla.org/?product=firefox-latest&os=linux64&
     && ln -sf /opt/firefox/firefox /usr/local/bin/firefox \
     && rm -f /tmp/firefox.tar.xz \
     && mkdir -p /usr/share/applications \
-    && printf '%s\\n' '[Desktop Entry]' 'Name=Firefox' 'Exec=/usr/local/bin/firefox %u' 'Icon=firefox' 'Type=Application' 'Categories=Network;WebBrowser;' > /usr/share/applications/firefox.desktop
+    && printf '%s\n' '[Desktop Entry]' 'Name=Firefox' 'Exec=/usr/local/bin/firefox %u' 'Icon=firefox' 'Type=Application' 'Categories=Network;WebBrowser;' > /usr/share/applications/firefox.desktop
 
 RUN useradd -m -s /bin/bash desktop \
     && usermod -aG sudo desktop \
-    && printf '%s\\n' 'desktop ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/desktop \
+    && printf '%s\n' 'desktop ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/desktop \
     && chmod 0440 /etc/sudoers.d/desktop \
     && mkdir -p /home/desktop/Desktop \
     && cp /usr/share/applications/firefox.desktop /home/desktop/Desktop/Firefox.desktop \
