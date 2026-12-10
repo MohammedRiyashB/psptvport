@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
 set -u
 
-echo "CloudDeck host diagnostics"
-echo "=========================="
-printf 'OS: '; . /etc/os-release 2>/dev/null && echo "${PRETTY_NAME:-unknown}" || echo "unknown"
-printf 'Architecture: '; uname -m
-printf 'Kernel: '; uname -r
-printf 'Session type: %s\n' "${XDG_SESSION_TYPE:-unknown}"
-printf 'DISPLAY: %s\n' "${DISPLAY:-not set}"
-printf 'WAYLAND_DISPLAY: %s\n' "${WAYLAND_DISPLAY:-not set}"
+echo "CloudDeck Linux host diagnostics"
+echo "================================"
+if [[ -r /etc/os-release ]]; then
+  # shellcheck disable=SC1091
+  source /etc/os-release
+  printf 'OS: %s\n' "$PRETTY_NAME"
+else
+  echo "OS: unknown"
+fi
+printf 'Architecture: %s\n' "$(uname -m)"
+printf 'Kernel: %s\n' "$(uname -r)"
+printf 'User: %s\n' "$(id -un)"
 
 echo
-echo "Desktop / streaming tools:"
-for cmd in steam sunshine flatpak; do
+echo "Required commands:"
+for cmd in steam tigervncserver websockify ssh; do
   if command -v "$cmd" >/dev/null 2>&1; then
     printf '  [found] %s -> %s\n' "$cmd" "$(command -v "$cmd")"
   else
@@ -21,34 +25,39 @@ for cmd in steam sunshine flatpak; do
 done
 
 echo
-echo "Graphics devices:"
-if command -v lspci >/dev/null 2>&1; then
-  lspci | grep -Ei 'vga|3d controller|display controller' || echo "  No PCI graphics device reported."
+echo "Services:"
+for unit in ssh tigervncserver@:1.service clouddeck-novnc.service; do
+  if systemctl is-active --quiet "$unit"; then
+    printf '  [active] %s\n' "$unit"
+  else
+    printf '  [inactive] %s\n' "$unit"
+  fi
+done
+
+echo
+echo "Listening local ports:"
+if command -v ss >/dev/null 2>&1; then
+  ss -lntp 2>/dev/null | grep -E ':(22|5901|6080)\b' || echo "  No matching TCP listeners found."
 else
-  echo "  lspci is not installed; install pciutils to inspect PCI devices."
+  echo "  ss command not found."
 fi
 
 echo
-echo "GPU / encoder tools:"
+echo "Graphics:"
+if command -v lspci >/dev/null 2>&1; then
+  lspci | grep -Ei 'vga|3d controller|display controller' || echo "  No PCI graphics controller reported."
+fi
 if command -v nvidia-smi >/dev/null 2>&1; then
   nvidia-smi || true
 else
-  echo "  nvidia-smi not found (this is normal on non-NVIDIA hosts)."
+  echo "  nvidia-smi not found (normal on non-NVIDIA systems)."
 fi
 if [[ -e /dev/dri/renderD128 ]]; then
   echo "  /dev/dri/renderD128 exists."
 else
-  echo "  /dev/dri/renderD128 not found; hardware video encoding may be unavailable."
+  echo "  /dev/dri/renderD128 not found; hardware encoding may be unavailable."
 fi
 
 echo
-echo "Network summary:"
-if command -v ip >/dev/null 2>&1; then
-  ip -brief address 2>/dev/null || true
-else
-  echo "  ip command not found."
-fi
-
-echo
-echo "This report does not test public reachability or open firewall ports."
-echo "Do not publish this output if it contains private addresses or machine identifiers."
+echo "Security reminder: VNC/noVNC must listen on 127.0.0.1 and be reached through SSH/private VPN."
+echo "This report does not verify provider firewall rules, Steam Remote Play ports, or GPU encoding support."

@@ -1,65 +1,55 @@
-# CloudDeck architecture and host requirements
+# CloudDeck architecture
 
-## What the project is
+## Goal
 
-CloudDeck is a static setup dashboard plus scripts for a separate Linux host. The GitHub repository and a Hugging Face Static Space can publish the instructions and dashboard; neither one runs the game PC.
+CloudDeck configures a real Ubuntu host so an Android phone can access its desktop over a secure tunnel and use Steam Link for game streaming.
 
-## Supported connection paths
+    Android phone
+      ├── Chrome + noVNC (through SSH tunnel) ──> XFCE desktop
+      └── Steam Link app ── Steam Remote Play ──> Steam host
 
-### A. Steam Link (the requested Steam route)
+    Ubuntu 22.04/24.04 x86-64 host
+      ├── TigerVNC virtual display :1
+      ├── XFCE desktop
+      ├── Steam client (auto-started in XFCE)
+      ├── SSH server
+      └── noVNC WebSocket gateway (127.0.0.1 only)
 
-```text
-Android Steam Link app
-        │ Steam Remote Play
-        ▼
-PC / cloud VM running Steam
-        │
-        └── Linux desktop + game + display/encoder
-```
+## Two separate connections
 
-The host must have Steam installed, be signed in, and have Steam Remote Play enabled. Leave Steam and the host session running while connecting.
+### Desktop access
 
-### B. Moonlight + Sunshine (optional alternative)
+The installer runs an XFCE session in TigerVNC display :1. noVNC provides the browser client. Its WebSocket gateway listens on 127.0.0.1:6080 and connects to VNC on 127.0.0.1:5901. Android uses an SSH local-forward tunnel over a private VPN:
 
-```text
-Android Moonlight app
-        │ GameStream-compatible protocol
-        ▼
-Sunshine on the host PC
-        │
-        └── Linux desktop + game + display/encoder
-```
+    ssh -N -L 6080:127.0.0.1:6080 linuxuser@TAILSCALE_IP
 
-Moonlight is not the Steam Link app. Steam can be launched from the streamed desktop, but the client and pairing flow are different.
+Chrome then opens:
+
+    http://127.0.0.1:6080/vnc.html?autoconnect=true&resize=scale
+
+The VNC server and noVNC gateway are not exposed to public network interfaces. Do not remove the loopback binding.
+
+### Steam game streaming
+
+Steam Link is not a VNC client. It signs into Steam and uses Steam Remote Play to reach the Steam client on the host. After signing in on the XFCE desktop, enable **Steam → Settings → Remote Play** and pair the Android Steam Link app.
+
+Steam's documented Remote Play ports include UDP 27031 and 27036 and TCP 27036 and 27037. Provider firewalls, NAT, network policy, or unavailable UDP paths can prevent a successful stream. A browser-based VNC tunnel does not forward these Steam UDP ports.
 
 ## Host requirements
 
-For a usable gaming stream, choose a host with:
-- A supported desktop OS and an actual interactive desktop session.
-- A CPU with enough performance for the chosen games.
-- A supported AMD, Intel or NVIDIA GPU/encoder, or accept slower software encoding.
-- Working audio, display capture, input/controller support and stable network connectivity.
-- Enough disk space for Steam, game installations, shader caches and saves.
+- Ubuntu 22.04 or 24.04, amd64.
+- Persistent disk space for the OS, Steam client, game installs, and user data.
+- Enough CPU and RAM for the chosen workload.
+- For gaming, a compatible GPU/encoder and display capture path are strongly recommended. A virtual VNC display does not create a physical GPU.
+- A stable network that permits Steam Remote Play traffic.
+- A private VPN such as Tailscale for SSH access from the phone.
 
-A CPU-only container or 2-vCPU web app is suitable for a web dashboard or light development, not a good gaming PC. A GPU VM may cost money even when the dashboard is free.
+## What this is not
 
-## No-cost services versus a real PC
+- Not a Google Colab setup, always-on free VM, or Hugging Face Space.
+- Not a GPU provider.
+- Not a method to bypass cloud-provider network rules.
+- Not a game library or game download service.
+- Not a way to store Steam credentials in GitHub.
 
-| Service | What it can do | What it cannot do for this project |
-|---|---|---|
-| GitHub repository / Pages | Store code and host static HTML | Run Steam, Linux desktop or games |
-| Hugging Face Static Space | Host the CloudDeck web dashboard | Provide persistent compute, GPU, or a Steam host |
-| Hugging Face ZeroGPU | Run supported request-based ML workloads | Act as a persistent general-purpose gaming VM |
-| Storage Bucket | Keep files within its storage allowance | Provide CPU, RAM, GPU or a running desktop |
-| Real PC / graphics-capable VM | Run Steam and stream the desktop | It must be supplied and paid for/owned separately |
-
-## Network recommendations
-
-- For home streaming, connect the host to the router using Ethernet if possible and use 5 GHz Wi-Fi or better for the phone.
-- For off-site streaming, use a private VPN overlay such as WireGuard or Tailscale where possible.
-- Do not expose Sunshine's web configuration interface or remote desktop ports directly to the public internet.
-- Do not assume a public cloud VM can receive inbound UDP traffic or provide hardware video encoding; check the provider's network and GPU documentation first.
-
-## Device fit
-
-An Android phone can act as the client. The phone does not become the gaming host; the host performs the game rendering and encodes the video stream. A controller can be paired to the Android phone, subject to app/game support.
+Colab is limited to temporary notebook runtimes and restricts unrelated remote services. See [Colab limitations](colab-limitations.md).

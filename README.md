@@ -1,77 +1,103 @@
----
-title: CloudDeck PC
-emoji: 🎮
-colorFrom: blue
-colorTo: indigo
-sdk: static
-app_file: index.html
-pinned: false
-short_description: Static dashboard and setup guide for a self-hosted Steam streaming PC.
----
+# CloudDeck Linux Host
 
-# CloudDeck PC
+**A self-hosted Ubuntu desktop with VNC access and an installed Steam client, controlled from Android.**
 
-**A phone-friendly dashboard and setup kit for connecting Android to a real PC running Steam.**
+This repository is now a host setup kit. It is not a web dashboard, a Hugging Face app, or a free VM provider.
 
-CloudDeck is the new project replacing the PSP/Tizen files in this repository. It is a **setup and dashboard project, not a free cloud-compute provider**.
+## What the installer configures
 
-## Important reality check
+- XFCE Linux desktop at 1280×720.
+- TigerVNC virtual desktop on display :1, started automatically by systemd.
+- noVNC browser client on localhost only, bridged to the VNC server.
+- SSH server for secure tunnelling; the VNC/noVNC ports are not exposed publicly.
+- Steam client installed from Ubuntu's multiverse repository and added to XFCE autostart.
+- Steam login and Steam Guard are completed by you inside the desktop. No credentials are stored in this repository.
 
-- A Hugging Face **Static Space** can host this dashboard for free. It does not run Windows, Linux desktop sessions, Steam, games, Sunshine, or a GPU workload.
-- Hugging Face **ZeroGPU** is request-based GPU compute for supported ML/Gradio workloads. It is not a persistent gaming VM and cannot be treated as a Steam host.
-- A Storage Bucket stores files. It does not provide CPU, RAM, a graphics card, or an always-on desktop.
-- Steam Link needs a separate computer/VM that is powered on and running Steam. For gaming, that host needs enough CPU/GPU performance and a supported display/encoder stack.
+## Important: choose a real host
 
-Do not enter Steam passwords, pairing PINs, API tokens, or server credentials into this static page or commit them to GitHub.
+The installer targets **Ubuntu 22.04 or 24.04, x86-64** on a physical PC or a VM that you own or are authorized to administer.
 
-## How it works
+A Google Colab runtime or Hugging Face Space is not a permanent general-purpose cloud PC. Colab runtimes are temporary, and its normal notebook web proxy is not a general UDP port-forwarding service for Steam Remote Play. Do not use Colab as an always-on VNC/Steam gaming server. See [the Colab limitations](docs/colab-limitations.md).
 
-```text
-Android phone
-  ├── Steam Link app ──> Steam Remote Play on the host PC
-  └── Moonlight app  ──> Sunshine host on the PC (optional route)
+A usable gaming host also needs adequate CPU/GPU performance, an X display that Steam can capture, storage for games, and network paths that support Steam Remote Play. Installing Steam does not create a GPU or make a CPU-only VM suitable for modern games.
 
-Host PC / graphics-capable VM
-  ├── Linux desktop session
-  ├── Steam client + your owned games
-  └── Optional Sunshine streaming host
+## Install on the Ubuntu host
 
-GitHub / Hugging Face Static Space
-  └── Hosts this guide and dashboard only; it is not the gaming machine
-```
+Review the script before executing it. Run it as your normal Linux user, not root:
 
-Steam Link and Moonlight are different clients/protocols:
-- **Steam Link:** install Steam on the host, enable Steam Remote Play, then pair the Android Steam Link app.
-- **Moonlight:** install Sunshine on the host, then pair the Android Moonlight app.
+    sudo apt-get update
+    sudo apt-get install -y git
+    git clone https://github.com/MohammedRiyashB/psptvport.git
+    cd psptvport
+    chmod +x scripts/install-ubuntu-host.sh
+    ./scripts/install-ubuntu-host.sh
 
-## Start here
+The installer asks you to create a separate VNC password. Use a unique password; do not reuse your Steam password. VNC is bound to loopback and should be reached through SSH over a private network/VPN.
 
-1. Read [the architecture and requirements](docs/architecture.md).
-2. On a compatible Ubuntu 22.04/24.04 x86-64 host, review and run [the host installer](scripts/install-ubuntu-host.sh).
-3. Follow [the Android connection guide](docs/android-clients.md).
-4. Run [host diagnostics](scripts/host-diagnostics.sh) if the stream is slow or the host is not detected.
-5. Check [Hugging Face free-tier limits](docs/huggingface-free-tier.md) before creating a Space or Bucket.
+## Open the desktop from Android
 
-## Ubuntu host installer
+1. Install and sign in to Tailscale on the Ubuntu host and on Android. Keep both devices in the same private tailnet.
+2. In Termux, install OpenSSH:
 
-Review the script before running it. It installs Steam from Ubuntu's enabled repositories and offers Sunshine as an optional Moonlight host:
+       pkg update
+       pkg install openssh
 
-```bash
-git clone https://github.com/MohammedRiyashB/psptvport.git
-cd psptvport
-chmod +x scripts/*.sh
-./scripts/install-ubuntu-host.sh
-```
+3. Start the SSH tunnel, replacing the Linux username and Tailscale IP:
 
-The installer does not install games, download game ROMs, configure a public internet tunnel, or open router/firewall ports. Steam sign-in and streaming pairing are completed manually on the host.
+       ssh -N -L 6080:127.0.0.1:6080 linuxuser@100.x.y.z
+
+4. Keep that Termux command running. Open this address in Android Chrome:
+
+       http://127.0.0.1:6080/vnc.html?autoconnect=true&resize=scale
+
+5. Enter the VNC password. The XFCE desktop should appear. Steam is configured to start automatically inside that desktop.
+
+This is a secure tunnel workflow: noVNC listens only on 127.0.0.1 on the host. Do not change it to 0.0.0.0 or publish port 6080/5901 to the internet.
+
+## Connect Steam Link
+
+1. In the VNC desktop, wait for Steam to open. Sign in to your own Steam account and complete Steam Guard.
+2. In Steam, open **Settings → Remote Play** and enable Remote Play.
+3. Install/open the official Steam Link app on Android, sign in to the same Steam account, and pair with the host.
+4. If automatic discovery does not find a cloud host, use Steam Link's manual/other-computer flow if offered by your client and enter the host's private VPN address.
+5. Keep the Ubuntu host and its desktop session running while streaming.
+
+Steam Link is separate from VNC. VNC displays the Linux desktop; Steam Link streams games using Steam Remote Play. Remote Play needs its network ports and may be blocked by the VM provider or network. Review [Steam's official port list](https://help.steampowered.com/en/faqs/view/2EA8-4D75-DA21-31EB) and [Remote Play help](https://help.steampowered.com/en/faqs/view/0689-74B8-92AC-10F2).
+
+## Check services
+
+    sudo systemctl status tigervncserver@:1.service
+    sudo systemctl status clouddeck-novnc.service
+    sudo systemctl status ssh
+
+View VNC logs:
+
+    ls -lah ~/.vnc/
+    tail -n 100 ~/.vnc/*.log
+
+Run diagnostics:
+
+    ./scripts/host-diagnostics.sh
+
+## Stop / start
+
+    sudo systemctl stop clouddeck-novnc.service tigervncserver@:1.service
+    sudo systemctl start tigervncserver@:1.service clouddeck-novnc.service
+
+The Steam client remains installed on the host disk. Whether its login remains active depends on Steam security checks and the host's persistent home directory.
+
+## Security
+
+- Never commit Steam passwords, Steam Guard codes, VNC passwords, VPN auth keys, SSH private keys, or cloud tokens.
+- Keep VNC/noVNC loopback-only. Use SSH over Tailscale or another trusted private VPN.
+- Do not expose the Sunshine admin interface or VNC/noVNC ports directly to the public internet.
+- Revoke and rotate any credential accidentally published.
 
 ## Project status
 
-- [x] New project identity and static dashboard
-- [x] Clear separation between free static hosting and the actual gaming host
-- [x] Ubuntu host installation and diagnostic scripts
-- [x] Android Steam Link / Moonlight setup instructions
-- [ ] Validate on a real graphics-capable host
-- [ ] Add optional authenticated host-management features only after a secure backend exists
-
-**No host is provisioned by this repository.** A separate physical PC or graphics-capable cloud VM must be running before the phone can connect.
+- [x] Replace the old dashboard with a Linux host setup kit.
+- [x] Install XFCE, TigerVNC, noVNC, SSH and Steam on supported Ubuntu hosts.
+- [x] Configure VNC/noVNC services to start at boot and keep host ports loopback-only.
+- [x] Start Steam automatically after the desktop session begins.
+- [x] Document Android access and Steam Link pairing.
+- [ ] Validate on a real Ubuntu host with a compatible GPU and network.

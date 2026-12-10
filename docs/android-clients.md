@@ -1,36 +1,58 @@
 # Android connection guide
 
-## Steam Link — recommended for the Steam Link app
+You need the official Android apps and a private route to the Ubuntu host.
 
-1. Install the official [Steam Link app](https://play.google.com/store/apps/details?id=com.valvesoftware.steamlink).
-2. On the host PC, start Steam and sign in to the account that owns the games.
-3. In Steam, open **Settings → Remote Play** and enable Remote Play.
-4. Keep the phone and PC on the same local network for the first pairing.
-5. Open Steam Link on Android and follow its pairing test. Enter the PIN shown by the app on the host computer.
-6. Run the network test. Start with balanced/automatic video quality; increase quality only when the network is stable.
+## Browser desktop (noVNC)
 
-Valve's setup guide requires a computer running Steam and recommends a strong 5 GHz wireless network for phones: https://help.steampowered.com/en/faqs/view/7112-CD02-7B57-59F8
+1. Install Tailscale on Android and on the Ubuntu host. Sign in to the same tailnet.
+2. Install Termux and OpenSSH:
 
-## Moonlight + Sunshine — optional alternative
+       pkg update
+       pkg install openssh
 
-1. Install Sunshine on the host from the [official Sunshine project](https://github.com/LizardByte/Sunshine).
-2. Complete Sunshine's first-run web setup on the host.
-3. Install [Moonlight for Android](https://play.google.com/store/apps/details?id=com.limelight).
-4. Pair the Moonlight client with the host using the displayed PIN.
-5. Start Steam from the streamed desktop if you want to play Steam games.
+3. In Termux, start a local SSH tunnel. Replace the sample Linux username and Tailscale IP:
 
-Sunshine's official documentation: https://docs.lizardbyte.dev/projects/sunshine/latest/
+       ssh -N -L 6080:127.0.0.1:6080 linuxuser@100.x.y.z
 
-## Which should I use?
+4. Keep Termux open and the tunnel running.
+5. In Chrome, open:
 
-- Already using Steam Link? Start with **Steam Link + Steam Remote Play**.
-- Want the Sunshine host and Moonlight client ecosystem? Use **Moonlight + Sunshine**.
-- Do not expect the Steam Link app to pair directly with Sunshine. They are different host/client systems.
+       http://127.0.0.1:6080/vnc.html?autoconnect=true&resize=scale
 
-## If the host is not found
+6. Enter the VNC password created during installation.
 
-- Confirm Steam is running and Remote Play is enabled.
-- Test both devices on the same Wi-Fi/LAN first.
-- Restart Steam Link and Steam, then repeat pairing.
-- Check the host firewall and network isolation settings without opening all ports indiscriminately.
-- For remote access outside the home, use a properly secured private network path and consult the official provider/app documentation.
+If the page does not load, check that both services are running on the host:
+
+    sudo systemctl status tigervncserver@:1.service
+    sudo systemctl status clouddeck-novnc.service
+
+Do not publish port 6080 or 5901. Keep the SSH tunnel and private VPN.
+
+## Steam Link
+
+Install Steam Link from Google Play:
+
+https://play.google.com/store/apps/details?id=com.valvesoftware.steamlink
+
+On the host desktop:
+- Wait for Steam to launch.
+- Sign in and complete Steam Guard.
+- Enable **Settings → Remote Play**.
+
+On Android:
+- Open Steam Link and sign in to the same Steam account.
+- Follow the pairing process and confirm the PIN in the host's Steam desktop.
+- If the remote host is not discovered, use the app's manual/other-computer connection option if available and try the host's private VPN IP.
+
+Steam Link and noVNC are independent. The noVNC page is for desktop administration; Steam Link is for Remote Play game streaming. A successful SSH/noVNC connection does not prove that Steam's UDP stream will work.
+
+Steam's official Remote Play ports are UDP 27031 and 27036, and TCP 27036 and 27037. Check the cloud provider firewall and network terms before using a VM as a streaming host:
+https://help.steampowered.com/en/faqs/view/0689-74B8-92AC-10F2
+
+## If Steam Link connects but the display is black or slow
+
+- Check that a desktop is running on display :1.
+- Check whether the host has a supported GPU and hardware video encoder.
+- Try a lower streaming resolution and bitrate in Steam Link.
+- A CPU-only VM may display the desktop through VNC but perform poorly or fail to stream games.
+- Do not install fake GPU drivers or expose management ports publicly.
