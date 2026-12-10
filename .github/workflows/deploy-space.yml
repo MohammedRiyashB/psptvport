@@ -3,23 +3,17 @@ name: Deploy CloudDeck Space
 on:
   push:
     branches: [main]
-    paths:
-      - "space/**"
-      - ".github/workflows/deploy-space.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: deploy-clouddeck-space
-  cancel-in-progress: true
-
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - name: Check out repository
+      - name: Check out the complete GitHub repository
         uses: actions/checkout@v4
 
       - name: Set up Python
@@ -30,12 +24,12 @@ jobs:
       - name: Install Hugging Face Hub client
         run: python -m pip install --upgrade huggingface_hub
 
-      - name: Upload desktop to Hugging Face Space
+      - name: Deploy repository root to Hugging Face Space
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           if [ -z "$HF_TOKEN" ]; then
-            echo "::error::Missing repository secret HF_TOKEN. Add a Hugging Face write token in Settings > Secrets and variables > Actions."
+            echo "::error::Missing GitHub Actions secret HF_TOKEN. It must be a Hugging Face write token."
             exit 1
           fi
           python - <<'PY'
@@ -46,9 +40,14 @@ jobs:
           api.upload_folder(
               repo_id="Earthaioa/virtualpc_1",
               repo_type="space",
-              folder_path="space",
-              commit_message="Deploy CloudDeck Ubuntu desktop from GitHub",
-              ignore_patterns=[".DS_Store", "__pycache__/**"],
+              folder_path=".",
+              ignore_patterns=[
+                  ".git/**",
+                  ".github/**",
+                  "**/__pycache__/**",
+                  "**/.DS_Store",
+              ],
+              commit_message="Deploy complete GitHub repository to CloudDeck Space",
           )
-          print("Deployment files uploaded to Earthaioa/virtualpc_1")
+          print("Uploaded complete repository root to Earthaioa/virtualpc_1")
           PY
