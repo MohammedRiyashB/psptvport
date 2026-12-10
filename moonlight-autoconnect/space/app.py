@@ -1,4 +1,5 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
 
 PAGE = r"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -45,12 +46,18 @@ function copyHost(){const v=document.getElementById('host').value.trim();if(!v){
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path == "/healthz":
+        # Hugging Face appends query parameters such as ?__theme=system.
+        path = urlsplit(self.path).path
+        if path == "/favicon.ico":
+            self.send_response(204)
+            self.end_headers()
+            return
+        if path == "/healthz":
             self.send_response(200)
             self.end_headers()
             self.wfile.write(b"ok")
             return
-        if self.path not in ("/", "/index.html"):
+        if path not in ("/", "/index.html"):
             self.send_response(404)
             self.end_headers()
             return
