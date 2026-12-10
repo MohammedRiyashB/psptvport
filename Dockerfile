@@ -7,7 +7,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     dbus-x11 xvfb x11vnc novnc websockify nginx supervisor \
     python3 python3-venv python3-pip sudo \
     fonts-dejavu-core fonts-liberation fonts-noto-color-emoji \
-    libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libnss3 \
+    libgtk-3-0t64 libdbus-glib-1-2 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libx11-xcb1 libxtst6 libnss3 \
     libasound2t64 libgbm1 libxkbcommon0 libxcomposite1 libxdamage1 libxrandr2 \
     procps iproute2 net-tools \
     && rm -rf /var/lib/apt/lists/*
