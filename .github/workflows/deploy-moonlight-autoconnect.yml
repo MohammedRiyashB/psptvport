@@ -36,7 +36,7 @@ jobs:
           import os
           from huggingface_hub import HfApi
           HfApi(token=os.environ["HF_TOKEN"]).upload_folder(
-              repo_id="Earthaioa/Earthaioa-Kokoro-TTS",
+              repo_id="Earthaioa/portofmoonlight",
               repo_type="space",
               folder_path="moonlight-autoconnect/space",
               commit_message="Replace TESLAFIELD Voice Engine with Moonlight AutoConnect",
