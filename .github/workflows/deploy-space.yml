@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: deploy-clouddeck-space
+  cancel-in-progress: true
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -47,20 +51,19 @@ jobs:
                   "**/__pycache__/**",
                   "**/.DS_Store",
               ],
-              commit_message="Deploy complete GitHub repository to CloudDeck Space",
+              commit_message="Deploy CloudDeck direct noVNC desktop",
           )
-          # Remove legacy Gradio-only files that are not present in the GitHub repository root.
-          for path in ("app.py", "requirements.txt"):
+          for path in ("app.py", "requirements.txt", "auth_server.py"):
               try:
                   api.delete_file(
                       path_in_repo=path,
                       repo_id="Earthaioa/virtualpc_1",
                       repo_type="space",
-                      commit_message=f"Remove obsolete Gradio file {path}",
+                      commit_message=f"Remove obsolete Space file {path}",
                   )
-                  print(f"Removed obsolete Space file: {path}")
+                  print(f"Removed obsolete file: {path}")
               except Exception as exc:
                   if "404" not in str(exc) and "Entry Not Found" not in str(exc):
                       raise
-          print("Uploaded complete repository root to Earthaioa/virtualpc_1")
+          print("CloudDeck repository root deployed")
           PY
