@@ -1,5 +1,5 @@
 ---
-title: Moonlight AutoConnect
+title: Moonlight Cloud Host Test
 emoji: 🌙
 colorFrom: indigo
 colorTo: blue
@@ -9,4 +9,4 @@ pinned: false
 license: mit
 ---
 
-Moonlight + Sunshine connection assistant. The dashboard does not relay video or store credentials.
+Experimental Ubuntu 24.04 desktop + Sunshine runtime test. The browser desktop is provided only to verify the Linux environment. Hugging Face Spaces exposes the web app endpoint; Moonlight requires direct TCP and UDP Sunshine streaming ports, which this Space endpoint does not provide. This test must not be advertised as direct Moonlight connectivity.
