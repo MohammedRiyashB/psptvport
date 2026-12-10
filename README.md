@@ -1,41 +1,77 @@
-# PSP TV Port — Samsung Tizen
+---
+title: CloudDeck PC
+emoji: 🎮
+colorFrom: blue
+colorTo: indigo
+sdk: static
+app_file: index.html
+pinned: false
+short_description: Static dashboard and setup guide for a self-hosted Steam streaming PC.
+---
 
-Target TV: Samsung UA32T4310BKXXL, Tizen 5.5 / firmware T-KTS2UABC-2743.0.
+# CloudDeck PC
 
-This repository contains an experimental standalone Tizen WGT and a TizenBrew web-module variant. It is not yet a working PSP emulator: the PPSSPP WebAssembly runtime has not been integrated or tested on the TV.
+**A phone-friendly dashboard and setup kit for connecting Android to a real PC running Steam.**
 
-## Important architecture
+CloudDeck is the new project replacing the PSP/Tizen files in this repository. It is a **setup and dashboard project, not a free cloud-compute provider**.
 
-A TizenBrew web module cannot add Tizen privileges to the already-installed TizenBrew host application. The TizenBrew host manifest currently does not declare filesystem.read or externalstorage, so its module service cannot be relied on to enumerate a USB drive.
+## Important reality check
 
-For USB support, install the standalone WGT built by this repository. Its own config.xml declares filesystem.read, externalstorage, internet and Samsung public network privileges. The WGT also declares its own Tizen service (tizen-service.js) so the HTTP bridge runs in the app service context. The GitHub Actions workflow signs the WGT using the existing Samsung author/distributor certificates supplied as encrypted Actions secrets. Linux signing runs inside a temporary unlocked Secret Service keyring because Tizen stores certificate-password references there. Never commit `.p12`, `.pwd`, `profiles.xml`, private keys, or passwords to this public repository.
+- A Hugging Face **Static Space** can host this dashboard for free. It does not run Windows, Linux desktop sessions, Steam, games, Sunshine, or a GPU workload.
+- Hugging Face **ZeroGPU** is request-based GPU compute for supported ML/Gradio workloads. It is not a persistent gaming VM and cannot be treated as a Steam host.
+- A Storage Bucket stores files. It does not provide CPU, RAM, a graphics card, or an always-on desktop.
+- Steam Link needs a separate computer/VM that is powered on and running Steam. For gaming, that host needs enough CPU/GPU performance and a supported display/encoder stack.
 
-## Standalone WGT build
+Do not enter Steam passwords, pairing PINs, API tokens, or server credentials into this static page or commit them to GitHub.
 
-GitHub Actions workflow Build and sign PSP TV Port WGT creates the `PSP-TV-Port-0.2.5-SIGNED.wgt` artifact after XML/JavaScript validation, certificate checks, Tizen signing, and signature-file verification. A successful CI signature does not prove installation or USB access on the actual TV; the artifact still needs a real-TV test.
+## How it works
 
-## USB library
+```text
+Android phone
+  ├── Steam Link app ──> Steam Remote Play on the host PC
+  └── Moonlight app  ──> Sunshine host on the PC (optional route)
 
-The standalone service uses the Tizen Filesystem API to enumerate mounted removable storage and search for .iso, .cso and .pbp files. The scan has depth, directory and result limits. The service exposes bounded byte-range reads for future PPSSPP integration. Samsung's API requires filesystem read access and the external-storage privilege for removable drives.
+Host PC / graphics-capable VM
+  ├── Linux desktop session
+  ├── Steam client + your owned games
+  └── Optional Sunshine streaming host
 
-## Phone controller
+GitHub / Hugging Face Static Space
+  └── Hosts this guide and dashboard only; it is not the gaming machine
+```
 
-The TV service provides a local HTTP controller page on port 8765. The TV app displays the TV's LAN address and a six-digit pairing PIN. The phone and TV must be connected to the same Wi-Fi hotspot/network. The controller uses HTTP polling, not Bluetooth or WebSockets, to maintain compatibility with the older Tizen 5.5 browser engine. After the controller page is loaded, input traffic stays on the local network; mobile data is not required.
+Steam Link and Moonlight are different clients/protocols:
+- **Steam Link:** install Steam on the host, enable Steam Remote Play, then pair the Android Steam Link app.
+- **Moonlight:** install Sunshine on the host, then pair the Android Moonlight app.
 
-## Emulator status
+## Start here
 
-PPSSPP is not integrated. An experimental WebAssembly build workflow exists, but its artifact is not a usable emulator in this app yet. Remaining work includes integrating a TV-tested PPSSPP build, connecting the USB byte-range reader to its virtual filesystem, mapping remote/controller input and implementing persistent save data. Do not expect a game to boot until these steps are complete and tested on the target TV.
+1. Read [the architecture and requirements](docs/architecture.md).
+2. On a compatible Ubuntu 22.04/24.04 x86-64 host, review and run [the host installer](scripts/install-ubuntu-host.sh).
+3. Follow [the Android connection guide](docs/android-clients.md).
+4. Run [host diagnostics](scripts/host-diagnostics.sh) if the stream is slow or the host is not detected.
+5. Check [Hugging Face free-tier limits](docs/huggingface-free-tier.md) before creating a Space or Bucket.
 
-## Offline status
+## Ubuntu host installer
 
-The standalone WGT contains its UI and service assets locally. Once installed and launched, local USB library and phone-controller traffic are designed to work without mobile data or Internet access. Actual offline cold-start behavior still requires a TV test.
+Review the script before running it. It installs Steam from Ubuntu's enabled repositories and offers Sunshine as an optional Moonlight host:
 
-## References
+```bash
+git clone https://github.com/MohammedRiyashB/psptvport.git
+cd psptvport
+chmod +x scripts/*.sh
+./scripts/install-ubuntu-host.sh
+```
 
-- TizenBrew module format: https://github.com/reisxd/TizenBrew/blob/main/docs/MODULES.md
-- Samsung Filesystem API: https://developer.samsung.com/smarttv/develop/api-references/tizen-web-device-api-references/filesystem-api.html
-- Samsung USB storage guide: https://developer.samsung.com/smarttv/develop/guides/data-handling/handling-usb-storages.html
-- Samsung Web Engine specifications: https://developer.samsung.com/smarttv/develop/specifications/web-engine-specifications.html
-- PPSSPP WebAssembly community fork: https://github.com/root-hunter/ppsspp-wasm
+The installer does not install games, download game ROMs, configure a public internet tunnel, or open router/firewall ports. Steam sign-in and streaming pairing are completed manually on the host.
 
-Use only game backups you are legally entitled to use. Never commit TV serial numbers, device IDs, passwords, certificates, private keys or access tokens.
+## Project status
+
+- [x] New project identity and static dashboard
+- [x] Clear separation between free static hosting and the actual gaming host
+- [x] Ubuntu host installation and diagnostic scripts
+- [x] Android Steam Link / Moonlight setup instructions
+- [ ] Validate on a real graphics-capable host
+- [ ] Add optional authenticated host-management features only after a secure backend exists
+
+**No host is provisioned by this repository.** A separate physical PC or graphics-capable cloud VM must be running before the phone can connect.

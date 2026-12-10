@@ -1,11 +1,23 @@
-# Signing material must never be committed
-*.p12
-*.pfx
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
 *.pem
 *.key
-*.pwd
-profiles.xml
+*.p12
+*.pfx
+secrets/
+credentials/
 
-# Build output and temporary upstream source
+# Local diagnostics and logs
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+
+# Python / Node build output
+__pycache__/
+.pytest_cache/
+node_modules/
 dist/
-.work/
+build/
