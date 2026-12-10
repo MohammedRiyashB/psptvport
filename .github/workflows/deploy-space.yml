@@ -49,5 +49,18 @@ jobs:
               ],
               commit_message="Deploy complete GitHub repository to CloudDeck Space",
           )
+          # Remove legacy Gradio-only files that are not present in the GitHub repository root.
+          for path in ("app.py", "requirements.txt"):
+              try:
+                  api.delete_file(
+                      path_in_repo=path,
+                      repo_id="Earthaioa/virtualpc_1",
+                      repo_type="space",
+                      commit_message=f"Remove obsolete Gradio file {path}",
+                  )
+                  print(f"Removed obsolete Space file: {path}")
+              except Exception as exc:
+                  if "404" not in str(exc) and "Entry Not Found" not in str(exc):
+                      raise
           print("Uploaded complete repository root to Earthaioa/virtualpc_1")
           PY
