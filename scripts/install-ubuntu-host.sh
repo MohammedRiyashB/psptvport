@@ -180,7 +180,7 @@ echo "Service status:"
 sudo systemctl --no-pager --full status tigervncserver@:1.service || true
 sudo systemctl --no-pager --full status clouddeck-novnc.service || true
 
-cat <<'NEXT'
+cat <<'CLOUDDECK_INSTRUCTIONS_END'
 
 NEXT STEPS
 1. Install Tailscale on this Ubuntu host and your Android phone; sign in to the same private tailnet.
@@ -196,4 +196,4 @@ SECURITY
 - VNC :5901 and noVNC :6080 are bound to localhost. Keep them that way.
 - Do not expose ports 5901 or 6080 to the public internet.
 - Use SSH over a private VPN; do not paste Steam/VPN credentials into GitHub.
-NEXT
+CLOUDDECK_INSTRUCTIONS_END
