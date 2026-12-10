@@ -30,16 +30,25 @@ New-NetFirewallRule -DisplayName "Moonlight AutoConnect - Sunshine TCP" -Group $
 New-NetFirewallRule -DisplayName "Moonlight AutoConnect - Sunshine UDP" -Group $group -Direction Inbound -Action Allow -Protocol UDP -LocalPort 47998,47999,48000,48002,48010 -Profile Any | Out-Null
 Write-Host "[5/5] Detecting host address..." -ForegroundColor Cyan
 try { $publicIP = (Invoke-RestMethod -Uri "https://api.ipify.org").Trim() } catch { $publicIP = "Unavailable" }
-$programFilesX86 = [Environment]::GetFolderPath("ProgramFilesX86")
-$candidates = @((Join-Path $env:ProgramFiles "Sunshine\sunshine.exe"),(Join-Path $programFilesX86 "Sunshine\sunshine.exe")) | Where-Object { Test-Path $_ }
-if ($candidates.Count -gt 0) {
-    $exe = $candidates[0]
-    $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
-    New-Item -Path $runKey -Force | Out-Null
-    New-ItemProperty -Path $runKey -Name "Sunshine" -Value "\`"$exe\`"" -PropertyType String -Force | Out-Null
-    Start-Process -FilePath $exe
-    Write-Host "Sunshine launched; configured to start at next sign-in." -ForegroundColor Green
-} else { Write-Warning "Sunshine installed. Start it from the Start menu to complete setup." }
+$services = Get-Service -Name "SunshineService","Sunshine" -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($services) {
+    Set-Service -Name $services.Name -StartupType Automatic
+    if ($services.Status -ne "Running") { Start-Service -Name $services.Name }
+    Write-Host "Sunshine service is running and set to Automatic." -ForegroundColor Green
+} else {
+    $programFilesX86 = [Environment]::GetFolderPath("ProgramFilesX86")
+    $candidates = @((Join-Path $env:ProgramFiles "Sunshine\sunshine.exe"),(Join-Path $programFilesX86 "Sunshine\sunshine.exe")) | Where-Object { Test-Path $_ }
+    if ($candidates.Count -gt 0) {
+        $exe = $candidates[0]
+        $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+        New-Item -Path $runKey -Force | Out-Null
+        New-ItemProperty -Path $runKey -Name "Sunshine" -Value ('"' + $exe + '"') -PropertyType String -Force | Out-Null
+        Start-Process -FilePath $exe
+        Write-Host "Sunshine launched; configured to start at next sign-in." -ForegroundColor Green
+    } else {
+        Write-Warning "Sunshine installed. Start it from the Start menu to complete setup."
+    }
+}
 $gpu = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name
 Write-Host ""
 Write-Host "========== MOONLIGHT HOST DETAILS ==========" -ForegroundColor Green
