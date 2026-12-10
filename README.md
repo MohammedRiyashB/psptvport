@@ -21,6 +21,17 @@ A Google Colab runtime or Hugging Face Space is not a permanent general-purpose 
 
 A usable gaming host also needs adequate CPU/GPU performance, an X display that Steam can capture, storage for games, and network paths that support Steam Remote Play. Installing Steam does not create a GPU or make a CPU-only VM suitable for modern games.
 
+## Automatic deployment through GitHub Actions
+
+GitHub Actions can deploy this setup to a **persistent Ubuntu machine that you control** by using a self-hosted runner. GitHub-hosted runners are temporary and are not a persistent VM or cloud PC.
+
+1. Prepare an Ubuntu 22.04/24.04 x86-64 machine with a GitHub self-hosted Actions runner.
+2. Register that runner with the additional label `clouddeck-host` and ensure its runner account has passwordless sudo for the installer.
+3. In this repository, add an Actions secret named `CLOUDDECK_VNC_PASSWORD` containing a unique VNC password.
+4. Push changes to `main` or manually run **Deploy CloudDeck to Ubuntu host** from the Actions tab.
+
+The workflow installs/upgrades XFCE, TigerVNC, noVNC, SSH and Steam on that runner machine, then checks that the services are active. It does not create or rent the Ubuntu machine. Never add VNC, Steam, SSH or VPN credentials to repository files.
+
 ## Install on the Ubuntu host
 
 Review the script before executing it. Run it as your normal Linux user, not root:
