@@ -1,0 +1,46 @@
+name: Deploy Moonlight AutoConnect Space
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "moonlight-autoconnect/space/**"
+      - ".github/workflows/deploy-moonlight-autoconnect.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-moonlight-autoconnect
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade huggingface_hub
+      - name: Deploy dashboard to Hugging Face Space
+        env:
+          HF_TOKEN: \${{ secrets.HF_TOKEN }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "::error::Add HF_TOKEN in GitHub Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          python - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+          HfApi(token=os.environ["HF_TOKEN"]).upload_folder(
+              repo_id="Earthaioa/moonlight-autoconnect",
+              repo_type="space",
+              folder_path="moonlight-autoconnect/space",
+              commit_message="Deploy Moonlight AutoConnect dashboard",
+              ignore_patterns=["__pycache__/**", ".DS_Store"],
+          )
+          print("Moonlight AutoConnect dashboard deployed.")
+          PY
