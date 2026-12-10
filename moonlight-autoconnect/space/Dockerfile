@@ -5,8 +5,7 @@ WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates curl dbus-x11 xfce4 xfce4-terminal \
-    xvfb x11vnc novnc websockify nginx python3 procps iproute2 \
-    x11-xserver-utils xauth xdotool mesa-utils \
+    xvfb nginx python3 procps iproute2 x11-xserver-utils xauth xdotool \
     libgl1 libx11-6 libxfixes3 libxrandr2 libxtst6 libxcb1 \
     libxcb-shm0 libxcb-xfixes0 libxcb-randr0 libxkbcommon0 \
     libcap2-bin ffmpeg \
