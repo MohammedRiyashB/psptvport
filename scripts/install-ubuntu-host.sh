@@ -51,11 +51,13 @@ It does not create or pay for a VM, install games, create a GPU, or open public 
 Use a persistent Ubuntu host that you own or are authorized to administer.
 NOTICE
 
-read -r -p "Continue? [y/N] " answer
-case "$answer" in
-  y|Y|yes|YES) ;;
-  *) echo "Cancelled."; exit 0 ;;
-esac
+if [[ "${CLOUDDECK_AUTO_CONFIRM:-0}" != "1" ]]; then
+  read -r -p "Continue? [y/N] " answer
+  case "$answer" in
+    y|Y|yes|YES) ;;
+    *) echo "Cancelled."; exit 0 ;;
+  esac
+fi
 
 sudo -v
 sudo apt-get update
@@ -118,13 +120,24 @@ chown -R "$CURRENT_USER:$CURRENT_GROUP" "$CURRENT_HOME/.vnc"
 echo
 echo "Create a unique VNC password now. Do not reuse your Steam password."
 echo "Classic VNC password authentication may use only the first 8 characters."
-if command -v tigervncpasswd >/dev/null 2>&1; then
-  tigervncpasswd
-elif command -v vncpasswd >/dev/null 2>&1; then
-  vncpasswd
+if [[ -n "${CLOUDDECK_VNC_PASSWORD:-}" ]]; then
+  if command -v tigervncpasswd >/dev/null 2>&1; then
+    printf '%s\\n%s\\nn\\n' "$CLOUDDECK_VNC_PASSWORD" "$CLOUDDECK_VNC_PASSWORD" | tigervncpasswd
+  elif command -v vncpasswd >/dev/null 2>&1; then
+    printf '%s\\n%s\\nn\\n' "$CLOUDDECK_VNC_PASSWORD" "$CLOUDDECK_VNC_PASSWORD" | vncpasswd
+  else
+    echo "No TigerVNC password utility was found." >&2
+    exit 1
+  fi
 else
-  echo "No TigerVNC password utility was found." >&2
-  exit 1
+  if command -v tigervncpasswd >/dev/null 2>&1; then
+    tigervncpasswd
+  elif command -v vncpasswd >/dev/null 2>&1; then
+    vncpasswd
+  else
+    echo "No TigerVNC password utility was found." >&2
+    exit 1
+  fi
 fi
 
 # Map display :1 to the current non-root account for the packaged systemd unit.
