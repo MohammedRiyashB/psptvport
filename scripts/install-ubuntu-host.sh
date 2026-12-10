@@ -35,6 +35,7 @@ if [[ "$(dpkg --print-architecture)" != "amd64" ]]; then
 fi
 
 CURRENT_USER="$(id -un)"
+CURRENT_GROUP="$(id -gn)"
 CURRENT_HOME="$HOME"
 
 cat <<'NOTICE'
@@ -112,10 +113,11 @@ unset DBUS_SESSION_BUS_ADDRESS
 exec dbus-launch --exit-with-session startxfce4
 VNC_SESSION
 chmod 700 "$CURRENT_HOME/.vnc/Xtigervnc-session"
-chown -R "$CURRENT_USER:$CURRENT_USER" "$CURRENT_HOME/.vnc"
+chown -R "$CURRENT_USER:$CURRENT_GROUP" "$CURRENT_HOME/.vnc"
 
 echo
 echo "Create a unique VNC password now. Do not reuse your Steam password."
+echo "Classic VNC password authentication may use only the first 8 characters."
 if command -v tigervncpasswd >/dev/null 2>&1; then
   tigervncpasswd
 elif command -v vncpasswd >/dev/null 2>&1; then
@@ -142,7 +144,7 @@ Exec=steam -silent
 Terminal=false
 X-GNOME-Autostart-enabled=true
 STEAM_AUTOSTART
-chown -R "$CURRENT_USER:$CURRENT_USER" "$CURRENT_HOME/.config"
+chown -R "$CURRENT_USER:$CURRENT_GROUP" "$CURRENT_HOME/.config"
 
 # noVNC is a loopback-only web client. Remote access must use an SSH tunnel/private VPN.
 sudo tee /etc/systemd/system/clouddeck-novnc.service >/dev/null <<SERVICE

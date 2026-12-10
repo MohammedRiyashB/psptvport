@@ -1,16 +1,17 @@
 # Security policy
 
-CloudDeck is a static dashboard and host setup guide. It must not collect or store Steam credentials, pairing PINs, API tokens, private keys, cloud-provider credentials or remote-host passwords.
+CloudDeck installs a Linux desktop, Steam client, VNC server, and a localhost-only noVNC gateway on a host that you own or are authorized to administer.
 
-## Safe use
+## Required safeguards
 
-- Keep the repository public only while it contains public code and documentation.
-- Never commit `.env`, passwords, SSH private keys, Steam Guard codes, pairing PINs or cloud credentials.
-- Keep the Sunshine / host administration UI on a trusted private network.
-- Do not expose remote desktop or streaming administration ports directly to the public internet as a shortcut.
-- Use a private VPN and strong account authentication for remote access.
-- Revoke any token or key immediately if it is accidentally published.
+- Keep TigerVNC bound to localhost and keep the noVNC gateway on 127.0.0.1.
+- Reach the desktop through SSH over a private VPN such as Tailscale. Do not publish ports 5901 or 6080 to the public internet.
+- Never commit Steam passwords, Steam Guard codes, VNC passwords, VPN auth keys, SSH private keys, cloud credentials, or personal access tokens.
+- Use a unique VNC password; do not reuse the Steam password. SSH tunnelling is the network security layer.
+- Do not expose Sunshine's admin interface or remote desktop administration ports directly to the internet.
+- Check the VM provider's terms and network firewall before enabling game streaming.
+- Rotate any credential immediately if it is accidentally disclosed.
 
 ## Reporting
 
-Do not post credentials or private connection details in GitHub issues. Remove sensitive data from the repository and rotate the exposed credential first.
+Do not post credentials, pairing PINs, private addresses, or host keys in GitHub issues. Remove the sensitive value from the repository and rotate the credential first.
