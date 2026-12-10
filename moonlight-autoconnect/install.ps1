@@ -21,7 +21,7 @@ if ($asset.digest -and $asset.digest -match '^sha256:(.+)$') {
     Write-Host "SHA-256 verified." -ForegroundColor Green
 } else { Write-Warning "No release digest supplied; downloaded from official HTTPS release URL." }
 Write-Host "[3/5] Launching official Sunshine installer..." -ForegroundColor Cyan
-$proc = Start-Process msiexec.exe -ArgumentList @("/i", "\`"$msi\`"", "/passive", "/norestart") -Wait -PassThru
+$proc = Start-Process msiexec.exe -ArgumentList ('/i "' + $msi + '" /passive /norestart') -Wait -PassThru
 if ($proc.ExitCode -notin @(0, 3010)) { throw "Sunshine installer exit code: $($proc.ExitCode)" }
 Write-Host "[4/5] Adding Sunshine streaming firewall rules..." -ForegroundColor Cyan
 $group = "Moonlight AutoConnect - Sunshine"
