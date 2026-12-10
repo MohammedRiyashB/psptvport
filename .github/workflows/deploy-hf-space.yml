@@ -34,7 +34,7 @@ jobs:
       - name: Deploy to Hugging Face Space
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          HF_SPACE_ID: Earthaioa/clouddeck-pc
+          HF_SPACE_ID: Earthaioa/virtualpc_1
         run: |
           if [ -z "$HF_TOKEN" ]; then
             echo "::error::Repository secret HF_TOKEN is missing."
