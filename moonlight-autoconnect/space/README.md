@@ -9,4 +9,4 @@ pinned: false
 license: mit
 ---
 
-Experimental Ubuntu 24.04 desktop + Sunshine runtime test. The browser desktop is provided only to verify the Linux environment. Hugging Face Spaces exposes the web app endpoint; Moonlight requires direct TCP and UDP Sunshine streaming ports, which this Space endpoint does not provide. This test must not be advertised as direct Moonlight connectivity.
+Experimental Ubuntu 24.04 desktop + official Sunshine runtime test. The web page reports whether the Linux desktop and Sunshine processes start. Hugging Face Spaces exposes the web app endpoint; Moonlight requires direct TCP and UDP Sunshine streaming ports, which this Space endpoint does not provide. This test does not claim direct Moonlight connectivity.
